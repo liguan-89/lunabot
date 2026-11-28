@@ -16,8 +16,8 @@ const HARD_CAP = 2000;
 const LISTED_FROM = 1000;
 
 const LINES: Record<string, number> = {
-  "server/index.ts": 16038,
-  "src/state/store.tsx": 3380,
+  "server/index.ts": 15843,
+  "src/state/store.tsx": 3379,
   "electron/main.mjs": 3135,
   "server/store.ts": 2262,
   "server/routines.ts": 1571,
@@ -29,10 +29,9 @@ const LINES: Record<string, number> = {
   // the same secure-credential document and splitting it would mean passing
   // that document through three modules to keep one lock on it.
   "electron/companion-account-service.mjs": 1034,
-  "shared/wire.ts": 1001,
-  "src/components/ComputerPanel.tsx": 1781,
+  "src/components/ComputerPanel.tsx": 1679,
   "src/components/RoutineCalendarPage.tsx": 1623,
-  "server/config.ts": 1250,
+  "server/config.ts": 1246,
   "src/components/ChatView.tsx": 1291,
   "server/routine-requests.ts": 1496,
   "src/components/GroupView.tsx": 1225,
@@ -40,10 +39,9 @@ const LINES: Record<string, number> = {
   "src/components/CursorAvatar.tsx": 1324,
   "server/skills.ts": 1392,
   "server/composio.ts": 1038,
-  "server/vps-computer.ts": 1287,
+  "server/vps-computer.ts": 1278,
   "scripts/mcp-server.ts": 1413,
-  "server/boat.ts": 1258,
-  "server/drivers/pi.ts": 1188,
+  "server/drivers/pi.ts": 1186,
   "server/container-computer.ts": 1176,
   "src/components/ModelPicker.tsx": 1045,
   "src/components/PhoneSetupFlow.tsx": 1069,
