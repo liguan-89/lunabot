@@ -4,6 +4,7 @@ import {
   cleanEmail,
   cleanPlatform,
   cleanVersion,
+  hmacHex,
   isCloudId,
   newUserCode,
   randomBytesB64u,
@@ -28,6 +29,8 @@ const DEVICE_CODE_TTL_S = 900;
 const CHECKOUT_TTL_MS = 30 * 60 * 1000;
 const CONSENT_STATUSES = new Set(["opted_in", "declined", "withdrawn"]);
 const CONSENT_VERSION = /^[0-9a-z][0-9a-z.-]{0,39}$/;
+const CONSENT_RECEIPT = /^[A-Za-z0-9_-]{43}$/;
+const CONSENT_INSTALL_ID = /^[A-Za-z0-9._:-]{1,128}$/;
 const UPGRADE_TIERS = new Set(["starter", "personal", "pro", "max"]);
 
 const routes = [];
@@ -173,38 +176,66 @@ route("POST", "/api/cloud/desktop/checkout", async (ctx) => {
 });
 
 route("POST", "/api/cloud/desktop/upgrade/preview", async (ctx) => {
-  const session = sessions(ctx);
+  sessions(ctx);
   const plan = ctx.body.plan;
   if (!UPGRADE_TIERS.has(plan) || !UPGRADE_SOURCES.has(String(ctx.body.source ?? ""))) throw new HttpError(400, "invalid_request");
-  ctx.store.updatePlan(session.account_id, { tier: plan, status: "active", expiresAt: Date.now() + 30 * DAY_MS });
-  json(ctx.res, 200, { cloudContractVersion: 1, status: "upgraded", tier: plan });
+  // 在支付服务方能给出预览并确认扣款之前，这条路由绝不能修改套餐。
+  throw new HttpError(503, "temporarily_unavailable");
 });
 
 route("POST", "/api/cloud/desktop/upgrade", async (ctx) => {
-  const session = sessions(ctx);
+  sessions(ctx);
   const plan = ctx.body.plan;
   if (!UPGRADE_TIERS.has(plan) || !UPGRADE_SOURCES.has(String(ctx.body.source ?? ""))) throw new HttpError(400, "invalid_request");
-  ctx.store.updatePlan(session.account_id, { tier: plan, status: "active", expiresAt: Date.now() + 30 * DAY_MS });
-  json(ctx.res, 200, { cloudContractVersion: 1, status: "upgraded", tier: plan });
+  throw new HttpError(503, "temporarily_unavailable");
 });
 
+const CANCEL_ANSWERS = new Set(["feature", "price", "setup", "broken", "later", "other"]);
+const surveyText = (value) => {
+  if (value === undefined || value === null || value === "") return null;
+  if (typeof value !== "string") return undefined;
+  const text = value.trim();
+  return text.length <= 2_000 ? text || null : undefined;
+};
+
 route("POST", "/api/cloud/desktop/feedback", async (ctx) => {
-  sessions(ctx);
+  const session = sessions(ctx);
+  const cloudId = ctx.body.cloudId;
+  const answer = ctx.body.answer;
+  const expected = surveyText(ctx.body.expected);
+  const improve = surveyText(ctx.body.improve);
+  if (!isCloudId(cloudId) || !CANCEL_ANSWERS.has(answer) || expected === undefined || improve === undefined) throw new HttpError(400, "invalid_request");
+  if (!ownCloud(ctx, session, cloudId)) throw new HttpError(404, "not_found");
+  ctx.store.insertCloudFeedback({
+    id: `fb_${randomBytesB64u(16)}`,
+    accountId: session.account_id,
+    cloudId,
+    answer,
+    expected,
+    improve,
+  });
   json(ctx.res, 200, {});
 });
 
 route("POST", "/api/cloud/desktop/room", async (ctx) => {
-  sessions(ctx);
+  const session = sessions(ctx);
+  const offerId = ctx.body.id;
+  if (ctx.body.answer !== "not_now" || (offerId !== undefined && (typeof offerId !== "string" || offerId.length > 64 || /[\p{Cc}]/u.test(offerId)))) {
+    throw new HttpError(400, "invalid_request");
+  }
+  ctx.store.recordRoomAnswer(session.account_id, offerId ?? "", "not_now");
   json(ctx.res, 200, {});
 });
 
 route("POST", "/api/cloud/desktop/resize-now", async (ctx) => {
   sessions(ctx);
-  json(ctx.res, 200, { state: "current" });
+  throw new HttpError(503, "temporarily_unavailable");
 });
 
 route("POST", "/api/cloud/desktop/interest", async (ctx) => {
-  sessions(ctx);
+  const session = sessions(ctx);
+  if (ctx.body.kind !== "another_cloud") throw new HttpError(400, "invalid_request");
+  ctx.store.recordCloudInterest(session.account_id, "another_cloud");
   json(ctx.res, 200, { ok: true });
 });
 
@@ -309,8 +340,34 @@ route("POST", "/api/cloud/desktop/updates-consent", async (ctx) => {
   json(ctx.res, 200, { cloudContractVersion: 1, consent: { status, textVersion } });
 });
 
-route("POST", "/api/updates-consent", async () => {
-  throw new HttpError(404, "unknown_receipt");
+route("POST", "/api/updates-consent", async (ctx) => {
+  rateLimit(ctx, ctx.limits.bugIp, `updates-consent:${ctx.ip}`);
+  const status = ctx.body.status;
+  if (!CONSENT_STATUSES.has(status)) throw new HttpError(400, "invalid_request");
+  if (status === "opted_in") {
+    const email = cleanEmail(ctx.body.email);
+    const installId = typeof ctx.body.installId === "string" ? ctx.body.installId.trim() : "";
+    const textVersion = ctx.body.textVersion;
+    if (!email || !CONSENT_INSTALL_ID.test(installId) || typeof textVersion !== "string" || !CONSENT_VERSION.test(textVersion)) {
+      throw new HttpError(400, "invalid_request");
+    }
+    const secret = ctx.store.serviceSecret("updates-consent-receipts");
+    const receipt = Buffer.from(hmacHex(secret, "updates-consent-v1", email), "hex").toString("base64url");
+    ctx.store.setEmailConsent({ email, status, textVersion, installId, receiptHash: sha256Hex(receipt) });
+    return json(ctx.res, 200, { receipt });
+  }
+  const receipt = ctx.body.receipt;
+  if (typeof receipt !== "string" || !CONSENT_RECEIPT.test(receipt)) throw new HttpError(400, "invalid_request");
+  const consent = ctx.store.emailConsentByReceiptHash(sha256Hex(receipt));
+  if (!consent) throw new HttpError(404, "unknown_receipt");
+  ctx.store.setEmailConsent({
+    email: consent.email,
+    status,
+    textVersion: consent.text_version,
+    installId: consent.install_id,
+    receiptHash: consent.receipt_hash,
+  });
+  json(ctx.res, 200, { ok: true });
 });
 
 const CLOUD_COLORS = new Set(["blue", "green", "amber", "rose", "violet", "slate"]);
