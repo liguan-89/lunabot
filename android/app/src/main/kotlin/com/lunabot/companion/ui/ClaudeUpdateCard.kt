@@ -22,6 +22,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,8 +67,12 @@ sealed interface ClaudeUpdatePhase {
 @Composable
 fun ClaudeUpdateCard(messageId: String, instanceId: String) {
     val session = LocalCompanion.current.session
+    val connection by session.connection.collectAsState()
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
+    // 旧配对没有记录权限范围，保持原有行为；已记录的 client-only
+    // 会话不能执行影响整台电脑的自动更新。
+    val canUpdate = connection?.serverScopes?.contains("admin") != false
     var phase by remember(messageId) { mutableStateOf<ClaudeUpdatePhase>(ClaudeUpdatePhase.Ask) }
     var copied by remember(messageId) { mutableStateOf(false) }
     LaunchedEffect(copied) {
@@ -114,11 +119,13 @@ fun ClaudeUpdateCard(messageId: String, instanceId: String) {
                         onClick = { phase = ClaudeUpdatePhase.Manual },
                         modifier = Modifier.weight(1f),
                     )
-                    MusePrimaryPillButton(
-                        text = "自动更新",
-                        onClick = ::update,
-                        modifier = Modifier.weight(1f),
-                    )
+                    if (canUpdate) {
+                        MusePrimaryPillButton(
+                            text = "自动更新",
+                            onClick = ::update,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
             ClaudeUpdatePhase.Updating -> Row(
