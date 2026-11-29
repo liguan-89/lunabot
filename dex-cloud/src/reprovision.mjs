@@ -12,7 +12,7 @@
 //     docker exec dex-cloud-cloud-1 node --experimental-sqlite /app/src/reprovision.mjs
 import { loadConfig } from "./config.js";
 import { createDocker } from "./docker.js";
-import { createProvisioner } from "./provisioner.js";
+import { createProductionProvisioner } from "./provisioner.js";
 import { openStore } from "./store.js";
 
 const POLL_MS = 2_000;
@@ -69,7 +69,7 @@ if (isCli) {
   const config = loadConfig();
   const store = openStore(config.dbPath);
   const docker = createDocker(config.dockerSocket);
-  const provisioner = createProvisioner({ config, store, docker, log });
+  const provisioner = createProductionProvisioner({ config, store, docker, log });
   const results = await reprovision({ store, docker, provisioner, ids, log });
   for (const result of results) console.log(`${result.id} ${result.status}`);
   store.close();

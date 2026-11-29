@@ -1,7 +1,9 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { request as httpRequest } from "node:http";
 
+import { desktopPoolConfigured } from "./config.js";
 import { randomBytesB64u } from "./crypto.js";
+import { createDesktopPool, generateDesktopKey } from "./desktop-pool.js";
 
 const HEALTH_INTERVAL_MS = 2_000;
 
@@ -222,4 +224,12 @@ export function createProvisioner({ config, store, docker, desktopPool = null, g
       return { origin: `https://${cloud.hostname}`, code: answer.code, expiresAt: answer.expiresAt };
     },
   };
+}
+
+/** The wiring every entrypoint (main.js, reprovision.mjs) must share: the
+ * desktop-pool decision lives here alone, so a version-upgrade rebuild can
+ * never silently drop the managed-desktop boot contract. */
+export function createProductionProvisioner({ config, store, docker, log = console.log }) {
+  const desktopPool = desktopPoolConfigured(config) ? createDesktopPool(config) : null;
+  return createProvisioner({ config, store, docker, desktopPool, generateDesktopKey, log });
 }
