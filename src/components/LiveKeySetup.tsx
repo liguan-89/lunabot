@@ -7,7 +7,15 @@ import { t } from "@/lib/i18n";
 
 export function LiveKeySetup({ onSaved, compact = false }: { onSaved: () => void; compact?: boolean }) {
   const { state, dispatch } = useStore();
-  const azure = state.config?.live?.provider === "azure";
+  const provider = state.config?.live?.provider ?? "openai";
+  const azure = provider === "azure";
+  // Each service's credential has its own name and its own source: only OpenAI's is a GPT-Live project key.
+  const own = provider === "volc" || provider === "qwen";
+  const titleKey = provider === "volc" ? "call.live.volcKeyTitle" : provider === "qwen" ? "call.live.qwenKeyTitle" : azure ? "call.live.azureKeyTitle" : "call.live.keyTitle";
+  const explainKey = provider === "volc" ? "call.live.volcKeyExplain" : provider === "qwen" ? "call.live.qwenKeyExplain" : azure ? "call.live.azureKeyExplain" : "call.live.keyExplain";
+  const fieldKey = provider === "volc" ? "call.live.volcKeyField" : provider === "qwen" ? "call.live.qwenKeyField" : azure ? "call.live.azureKeyField" : "call.live.keyField";
+  // Doubao's credential is an Access Token, which carries no `sk-` prefix; only an OpenAI or DashScope key looks like one.
+  const placeholder = provider === "volc" || azure ? "…" : "sk-…";
   const [key, setKey] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,17 +55,17 @@ export function LiveKeySetup({ onSaved, compact = false }: { onSaved: () => void
         void save();
       }}
     >
-      <div className="text-[14px] font-medium text-ink">{t(azure ? "call.live.azureKeyTitle" : "call.live.keyTitle")}</div>
-      <div className="text-[13px] leading-[1.45] text-ink-secondary">{t(azure ? "call.live.azureKeyExplain" : "call.live.keyExplain")}</div>
-      <div className="text-[13px] leading-[1.45] text-ink-secondary">{liveDisclosure({ cloudHome: state.config?.cloudHome === true, azure })}</div>
+      <div className="text-[14px] font-medium text-ink">{t(titleKey)}</div>
+      <div className="text-[13px] leading-[1.45] text-ink-secondary">{t(explainKey)}</div>
+      <div className="text-[13px] leading-[1.45] text-ink-secondary">{liveDisclosure({ cloudHome: state.config?.cloudHome === true, azure, own })}</div>
       <input
         type="password"
         autoComplete="off"
         spellCheck={false}
         value={key}
         onChange={(event) => setKey(event.target.value)}
-        placeholder={azure ? "…" : "sk-…"}
-        aria-label={t(azure ? "call.live.azureKeyField" : "call.live.keyField")}
+        placeholder={placeholder}
+        aria-label={t(fieldKey)}
         className="rounded-lg border border-hairline bg-inset px-3 py-2 text-[13px] text-ink outline-none focus:border-accent/60"
       />
       {error && <div className="text-[12px] text-danger">{error}</div>}
