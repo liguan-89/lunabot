@@ -1,6 +1,7 @@
 // The one custom model provider: a base URL, a key and a model list, spoken in
 // one of the APIs pi already knows. The app writes it into pi's models.json and
 // lists its models beside pi's own.
+import { anthropicMessagesBaseUrl } from "../anthropic-key-env.ts";
 import type { ModelCatalog } from "../contracts.ts";
 
 export type PiCustomProtocol = "openai" | "responses" | "anthropic";
@@ -47,15 +48,22 @@ export function piCustomModelsFromEnv(env: Record<string, string | undefined>): 
     .filter(Boolean))];
 }
 
+/** OpenAI-shaped endpoints are saved with `/v1`, which anthropic-messages would double into /v1/v1/messages.
+ *  The other pi APIs need the path kept. */
+export function piCustomBaseUrl(baseUrl: string, protocol: PiCustomProtocol): string {
+  return protocol === "anthropic" ? anthropicMessagesBaseUrl(baseUrl) : baseUrl.replace(/\/+$/, "");
+}
+
 export function piCustomProviderFromEnv(env: Record<string, string | undefined>): PiCustomProvider | null {
-  const baseUrl = env[PI_CUSTOM_ENV.baseUrl]?.trim();
-  if (!baseUrl) return null;
+  const raw = env[PI_CUSTOM_ENV.baseUrl]?.trim();
+  if (!raw) return null;
   const models = piCustomModelsFromEnv(env);
   if (!models.length) return null;
+  const protocol = piCustomProtocol(env[PI_CUSTOM_ENV.protocol]);
   return {
     displayName: env[PI_CUSTOM_ENV.displayName]?.trim() || PI_CUSTOM_PROVIDER_NAME,
-    protocol: piCustomProtocol(env[PI_CUSTOM_ENV.protocol]),
-    baseUrl,
+    protocol,
+    baseUrl: piCustomBaseUrl(raw, protocol),
     apiKey: env[PI_CUSTOM_ENV.auth]?.trim() ?? "",
     models,
   };

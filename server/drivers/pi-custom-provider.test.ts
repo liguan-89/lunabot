@@ -57,11 +57,32 @@ describe("pi custom provider", () => {
     ensurePiCustomProvider(env(home, { [PI_CUSTOM_ENV.protocol]: "anthropic" }));
     const models = JSON.parse(readFileSync(join(home, ".pi", "agent", "models.json"), "utf8"));
     expect(models.providers.luna).toMatchObject({
-      baseUrl: "https://models.example.com/v1",
+      baseUrl: "https://models.example.com",
       api: "anthropic-messages",
     });
     expect(models.providers.luna.apiKey).toBe(AUTH);
     expect(models.providers.luna.models.map((model: { id: string }) => model.id)).toEqual(["alpha", "beta"]);
+  });
+
+  it("strips the OpenAI-style /v1 tail only for anthropic-messages, which appends /v1/messages itself", () => {
+    const cases: Array<{ baseUrl: string; protocol: string; written: string }> = [
+      { baseUrl: "https://models.example.com/v1", protocol: "anthropic", written: "https://models.example.com" },
+      { baseUrl: "https://models.example.com/v1/", protocol: "anthropic", written: "https://models.example.com" },
+      { baseUrl: "https://models.example.com", protocol: "anthropic", written: "https://models.example.com" },
+      { baseUrl: "https://relay.example.com/anthropic/v1", protocol: "anthropic", written: "https://relay.example.com/anthropic" },
+      { baseUrl: "https://models.example.com/v1", protocol: "openai", written: "https://models.example.com/v1" },
+      { baseUrl: "https://models.example.com/v1", protocol: "responses", written: "https://models.example.com/v1" },
+      { baseUrl: "https://vllm.example.com/serve", protocol: "anthropic", written: "https://vllm.example.com/serve" },
+    ];
+    for (const { baseUrl, protocol, written } of cases) {
+      const provider = piCustomProviderFromEnv({
+        [PI_CUSTOM_ENV.baseUrl]: baseUrl,
+        [PI_CUSTOM_ENV.auth]: AUTH,
+        [PI_CUSTOM_ENV.models]: "alpha",
+        [PI_CUSTOM_ENV.protocol]: protocol,
+      });
+      expect(provider?.baseUrl, `${protocol} ${baseUrl}`).toBe(written);
+    }
   });
 
   it("maps model selections to the provider entry", () => {
