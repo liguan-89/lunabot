@@ -1205,7 +1205,7 @@ describe("VPS computer", () => {
 
 // A real loopback listener stands in for SSH; no host or remote daemon is used.
 describe("remote desktop tunnel ownership", () => {
-  function tunnelFixture() {
+  function tunnelFixture(answerDelayMs = 0) {
     const children: ReturnType<typeof fakeViewerSsh>[] = [];
     function fakeViewerSsh() {
       const stdout = new PassThrough();
@@ -1214,7 +1214,8 @@ describe("remote desktop tunnel ownership", () => {
         write(chunk, _encoding, callback) {
           if (!answered && chunk.toString().includes("GET /vnc.html")) {
             answered = true;
-            stdout.write("HTTP/1.0 200 OK\r\nContent-Length: 2\r\n\r\nok");
+            if (answerDelayMs) setTimeout(() => { if (!child.killed) stdout.write("HTTP/1.0 200 OK\r\nContent-Length: 2\r\n\r\nok"); }, answerDelayMs);
+            else stdout.write("HTTP/1.0 200 OK\r\nContent-Length: 2\r\n\r\nok");
           }
           callback();
         },
@@ -1283,6 +1284,32 @@ describe("remote desktop tunnel ownership", () => {
       closeAllVpsDesktopTunnels();
       expect(children.every(child => child.killed)).toBe(true);
     } finally { release(); cleanup(); vi.useRealTimers(); }
+  });
+
+  it("waits for a slow remote viewer answer instead of killing a healthy attempt", async () => {
+    const { runner, cleanup } = tunnelFixture(1_000);
+    try {
+      await expect(vpsComputerJoin(CONFIG, BOT_ID, runner, true)).resolves.toMatchObject({ state: "running" });
+    } finally { cleanup(); }
+  });
+
+  it("retries the readiness probe when a viewer ssh dies before answering", async () => {
+    const { runner, cleanup } = tunnelFixture();
+    try {
+      spawnMock.mockImplementationOnce(() => {
+        const child = Object.assign(new EventEmitter(), {
+          stdin: new Writable({ write: (_chunk, _encoding, callback) => callback() }),
+          stdout: new PassThrough(),
+          stderr: new PassThrough(),
+          exitCode: null as number | null,
+          killed: false,
+          kill: vi.fn(() => { child.killed = true; child.emit("close", 1); return true; }),
+        });
+        setImmediate(() => { if (!child.killed) { child.exitCode = 1; child.emit("close", 1); } });
+        return child;
+      });
+      await expect(vpsComputerJoin(CONFIG, BOT_ID, runner, true)).resolves.toMatchObject({ state: "running" });
+    } finally { cleanup(); }
   });
 
   it("ignores an old tunnel's queued expiry and close after replacement", async () => {

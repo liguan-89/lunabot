@@ -1,7 +1,7 @@
 // BYO Linux VPS: Docker's SSH transport reaches the user's daemon; one Cua MCP container per bot.
 import { createHash } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
-import { createConnection, createServer, type Server, type Socket } from "node:net";
+import { createServer, type Server, type Socket } from "node:net";
 
 import {
   BASE_IMAGE,
@@ -29,6 +29,7 @@ import { prepareVpsSsh } from "./vps-ssh.ts";
 import { loadEnvironmentId } from "./environment.ts";
 import { SPAWNED_PROXIES } from "./proxy-paths.ts";
 import { dockerCliMissing, dockerCliMissingProblem } from "./vps-hints.ts";
+import { loopbackHttpAnswers } from "./loopback-http.ts";
 
 export const VPS_IMAGE = CUA_IMAGE;
 export const VPS_MANAGED_LABEL = "com.lunabot.vps";
@@ -203,23 +204,6 @@ export function vpsSshViewerArgs(alias: string, containerName: string, configPat
     alias,
     vpsViewerRemoteCommand(containerName),
   ];
-}
-
-function loopbackHttpAnswers(port: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    const socket = createConnection({ host: "127.0.0.1", port });
-    let settled = false;
-    const finish = (answer: boolean) => {
-      if (settled) return;
-      settled = true;
-      socket.destroy();
-      resolve(answer);
-    };
-    socket.once("connect", () => socket.write("GET /vnc.html HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n"));
-    socket.once("data", () => finish(true));
-    socket.once("error", () => finish(false));
-    socket.setTimeout(750, () => finish(false));
-  });
 }
 
 function closeViewerBridge(resources: ViewerBridgeResources): void {
@@ -1120,10 +1104,12 @@ async function startDesktopTunnel(cfg: AppConfig, botId: string, alias: string, 
   });
   assertOpen();
 
-  const deadline = Date.now() + 10_000;
+  // Each probe runs a full ssh → docker exec → websockify round trip, which takes seconds over a WAN,
+  // so a live attempt gets the remaining budget rather than a short fixed timeout that always kills it.
+  const deadline = Date.now() + 20_000;
   let ready = false;
   while (Date.now() < deadline && !ready) {
-    ready = await loopbackHttpAnswers(localPort);
+    ready = await loopbackHttpAnswers(localPort, Math.max(1, deadline - Date.now()));
     if (!ready) await new Promise((resolve) => setTimeout(resolve, 100));
   }
   if (start.cancelled || !ready) {

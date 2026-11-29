@@ -39,7 +39,7 @@ const LINES: Record<string, number> = {
   "src/components/CursorAvatar.tsx": 1324,
   "server/skills.ts": 1392,
   "server/composio.ts": 1038,
-  "server/vps-computer.ts": 1278,
+  "server/vps-computer.ts": 1264,
   "scripts/mcp-server.ts": 1413,
   "server/drivers/pi.ts": 1186,
   "server/container-computer.ts": 1176,
