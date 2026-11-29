@@ -106,3 +106,25 @@ test("missing and ended clouds are skipped, the rest still rebuild", async () =>
   assert.deepEqual(docker.calls.filter(([name]) => name === "removeContainer").map((call) => call[1]), [`dexcloud-${alive}`, `dexcloud-${alive}`]);
   store.close();
 });
+
+test("a rebuild on a desktop-pool-wired provisioner keeps the managed-desktop boot contract", async () => {
+  const store = openStore(":memory:");
+  const docker = fakeDocker();
+  const desktopPool = {
+    allocate: async () => ({ host: "desktop.example.test", port: 2222, user: "dxd7" }),
+    release: async () => {},
+  };
+  const key = { privateKey: "-----BEGIN OPENSSH PRIVATE KEY-----\nfixture\n-----END OPENSSH PRIVATE KEY-----\n", publicKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixture tenant" };
+  const cfg = config();
+  cfg.desktop = { host: "desktop.example.test", sshPort: 2222, alias: "dexcloud-desktop", hostPublicKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHost" };
+  const provisioner = createProvisioner({ config: cfg, store, docker, desktopPool, generateDesktopKey: async () => key, log: () => {} });
+  const id = insertCloud(store, "c-rebuild00005");
+  const [result] = await healthy(() => reprovision({ store, docker, provisioner, ids: [id], engageMs: 50 }));
+  assert.equal(result.status, "ready");
+  const created = docker.calls.find(([name]) => name === "createCloudContainer")[1];
+  const env = new Map(created.env.map((entry) => entry.split(/=(.*)/s)));
+  assert.equal(env.get("LUNABOT_CLOUD_DESKTOP_SSH_HOST"), "desktop.example.test");
+  assert.equal(env.get("LUNABOT_CLOUD_DESKTOP_SSH_USER"), "dxd7");
+  assert.equal(env.get("LUNABOT_CLOUD_DESKTOP_SSH_PRIVATE_KEY"), key.privateKey);
+  store.close();
+});
