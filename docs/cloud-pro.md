@@ -1093,12 +1093,10 @@ layers (Node, Chrome's libraries, agent-browser and its Chrome) and adds:
   `deploy/fly/edge-routes.caddy`);
 - `cloudflared`, pinned and digest-checked by `scripts/prepare-cloudflared.mjs`,
   run only for a home reached through its own tunnel, as the `omb-tunnel` user;
-- Grok Build (`/usr/local/bin/grok`) from xAI's own installer, pinned by
-  `GROK_VERSION` to the version the Grok driver is verified against. The
-  build fails if the installer cannot be reached, rather than shipping an
-  image whose Grok sign-in cannot run; `--build-arg GROK_VERSION=` leaves it
-  out on purpose;
-- the engine CLIs from `CLOUD_HOME_ENGINES` (default Claude Code and Codex);
+- the pi coding agent CLI from `CLOUD_HOME_ENGINES`. Claude Code, Codex and
+  Grok Build are not baked in: their engine drivers are not part of this
+  pi-only build, so their large CLI binaries would be dead weight in every
+  Cloud home;
 - the app files, root's, with `server/cloud-home-start.ts` (bundled to
   `dist-server/cloud-home-start.js`) as the entry point. The build fails if
   any file under `/app`, or Caddy, is not root's or is writable by others.
@@ -1108,8 +1106,8 @@ docker build --target cloud-home -t omb-cloud-home .
 ```
 
 The app files are the last layers, so an image built from a later commit
-differs from the previous one only in those (a few MB) unless Chrome, an
-engine, Grok's pin, or the Node base image changed in between.
+differs from the previous one only in those (a few MB) unless Chrome, pi, or
+the Node base image changed in between.
 
 At boot the launcher, running as root, hands the volume's mount point to the
 `lunabot` user, locks the volume for as long as it runs (`flock` on the volume's
@@ -2464,7 +2462,7 @@ ends the move as before.
 
 Every push to `main` and every release tag publishes the home machine image as
 `ghcr.io/liguan-89/lunabot-cloud-home`, tagged `latest` (main only), `sha-<commit>` and the release tag.
-It is the `Dockerfile`'s `cloud-home` target for the same commit, with Grok and the current Claude Code and
-Codex installed. The Docker workflow's summary prints the digest. Set it in the Admin as
+It is the `Dockerfile`'s `cloud-home` target for the same commit, with the current pi coding agent installed.
+The Docker workflow's summary prints the digest. Set it in the Admin as
 `LUNABOT_CLOUD_HOME_IMAGE=ghcr.io/liguan-89/lunabot-cloud-home@sha256:…`; changing it rolls the new image
 out to existing machines one at a time, reverting automatically on a failed health check.
