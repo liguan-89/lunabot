@@ -1,3 +1,4 @@
+import { dodoAttempted, dodoConfigured } from "./config.js";
 import { hmacHex, newEightDigit, randomBytesB64u, randomToken, sha256Hex } from "./crypto.js";
 
 const TEN_YEARS_MS = 10 * 365 * 24 * 60 * 60 * 1000;
@@ -9,7 +10,7 @@ export function newAccountId() {
 export function createAccount(store, config, email) {
   const existing = store.accountByEmail(email);
   if (existing) return existing;
-  const pro = config.planMode !== "free";
+  const pro = config.planMode !== "free" && !dodoConfigured(config) && !dodoAttempted(config);
   return store.insertAccount({
     id: newAccountId(),
     email,
@@ -19,8 +20,12 @@ export function createAccount(store, config, email) {
   });
 }
 
+export function planActive(account, at = Date.now()) {
+  return account?.plan_status === "active" && Number(account.plan_expires_at) > at;
+}
+
 export function entitlementFor(account, now = Date.now()) {
-  const active = account.plan_status === "active" && Number(account.plan_expires_at) > now;
+  const active = planActive(account, now);
   if (!active) {
     return { plan: "free", status: "none", expiresAt: null, version: Number(account.plan_version ?? 1) };
   }
@@ -59,6 +64,7 @@ export function sessionPayload(store, config, session) {
   });
   const rows = store.cloudsFor(session.account_id).filter((cloud) => cloud.status !== "ended").slice(0, 20);
   const primary = rows.find((cloud) => cloud.role === "owner" && !cloud.team_id) ?? null;
+  const subscription = typeof store.paymentSubscription === "function" ? store.paymentSubscription(session.account_id) : null;
   const clouds = rows.map((cloud) => ({
     id: cloud.id,
     name: cloud.name,
@@ -70,6 +76,15 @@ export function sessionPayload(store, config, session) {
     ...(cloud.origin ? { origin: cloud.origin } : {}),
     ...(cloud.team_id ? { teamId: cloud.team_id } : {}),
     primary: cloud.id === primary?.id,
+    ...(cloud.id === primary?.id && subscription ? {
+      cancelAtPeriodEnd: Number(subscription.cancel_at_period_end) === 1,
+      ...(Number(subscription.cancel_at_period_end) !== 1 && Number(subscription.next_billing_at) > 0 ? { renewsAt: Number(subscription.next_billing_at) } : {}),
+      renewal: {
+        trial: subscription.status === "trialing",
+        endsAt: Number(subscription.next_billing_at) > 0 ? Number(subscription.next_billing_at) : null,
+        keptDays: 0,
+      },
+    } : {}),
     managed: true,
     ...(cloud.status === "setting_up" ? { setup: { step: cloud.setup_step || "reserving", ...(typeof cloud.setup_progress === "number" ? { progress: cloud.setup_progress } : {}) } } : {}),
     ...(Number(cloud.last_seen_at) > 0 ? { lastSeenAt: Number(cloud.last_seen_at) } : {}),

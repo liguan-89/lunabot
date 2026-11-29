@@ -133,9 +133,9 @@ $("send").onclick = async () => {
 $("activate").onclick = async () => {
   $("status").textContent = "正在验证…";
   try {
-    await post("/api/cloud/checkout/verify", { checkoutId, attempt, code: $("code").value });
-    $("status").textContent = "已开通。回到 Luna Bot，它会自动刷新。"; $("status").className = "status ok";
-    $("send").disabled = true; $("activate").disabled = true;
+    const data = await post("/api/cloud/checkout/verify", { checkoutId, attempt, code: $("code").value });
+    if (data.url) { location.href = data.url; return; }
+    $("status").textContent = "支付服务暂时不可用，请稍后再试。"; $("status").className = "status bad";
   } catch (error) { $("status").textContent = error.message; $("status").className = "status bad"; }
 };`;
   return layout("开通", body, script, "/cloud");
@@ -218,7 +218,7 @@ ${section("cloud", "云电脑", `<p>云电脑是一台跑在 Luna Bot Cloud 上�
 <li>睡眠的云电脑会在打开或配对时自动唤醒。</li>
 <li>云电脑里的数据保存在独立卷中，重启容器不会丢失。</li>
 </ul>
-<p class="note">测试阶段计划与配额由管理员控制，不接入真实支付；一台账号默认一台云电脑。</p>`)}
+<p class="note">计划与配额由服务器配置；需要支付时会跳转到 Dodo 托管收银台，本站不收取卡信息。一台账号默认一台云电脑。</p>`)}
 
 ${section("permissions", "权限与审批级别", `<p>每个机器人有自己的审批级别，决定它在动手前要不要问你：</p>
 <dl>

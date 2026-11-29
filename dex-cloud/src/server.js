@@ -9,6 +9,7 @@ import { PLANS } from "./helpers.js";
 import { HttpError, RateLimiter, fail, html, json, methodNotAllowed, readJsonRaw, setCors, text } from "./http.js";
 import { handleIncludedPages, handlePageIo, servePage } from "./included-pages.js";
 import { handleMachines } from "./machines.js";
+import { createPaymentClient } from "./payments.js";
 import { approvalPage, buyPage, docsPage, downloadPage, errorPage, feedbackPage, plansPage, provisionPage } from "./pages.js";
 import { newUuid } from "./crypto.js";
 
@@ -105,7 +106,7 @@ function desktopFiles(config) {
     .map(({ name, size }) => ({ name, size }));
 }
 
-export function createApp({ config, store, emailer, relayKey, provisioner, log = console.log }) {
+export function createApp({ config, store, emailer, relayKey, provisioner, payments = createPaymentClient(config), log = console.log }) {
   const limits = {
     authorizeIp: new RateLimiter({ windowMs: 60 * 60_000, limit: 120 }),
     tokenIp: new RateLimiter({ windowMs: 60 * 60_000, limit: 2000 }),
@@ -127,6 +128,18 @@ export function createApp({ config, store, emailer, relayKey, provisioner, log =
     store.purgePageUploads(Date.now());
     store.purgePagesAccess(Date.now());
     store.purgeEmptyPages(Date.now() - 60 * 60_000);
+    if (provisioner?.suspendForPayment) {
+      void (async () => {
+        for (const cloud of store.paymentBlockedClouds(Date.now())) {
+          try {
+            await provisioner.suspendForPayment(cloud);
+            log(`cloud ${cloud.id} suspended: plan is not active`);
+          } catch (error) {
+            log(`cloud ${cloud.id} payment suspension failed: ${error?.message ?? error}`);
+          }
+        }
+      })().catch((error) => log(`payment suspension sweep failed: ${error?.message ?? error}`));
+    }
   };
   // Once at startup as well as hourly: a deploy that ships a new rule should not
   // leave the old rows sitting for an hour before anything happens to them.
@@ -174,7 +187,7 @@ export function createApp({ config, store, emailer, relayKey, provisioner, log =
           ? { body: {}, raw: Buffer.alloc(0) }
           : await readJsonRaw(req, path === "/api/bug-reports" ? BUG_REPORT_BODY_LIMIT : undefined);
         const ctx = {
-          req, res, method, path, url, body, rawBody: raw, config, store, emailer, relayKey, provisioner, log, limits,
+          req, res, method, path, url, body, rawBody: raw, config, store, emailer, relayKey, provisioner, payments, log, limits,
           ip: req.socket.remoteAddress ?? "0.0.0.0",
         };
         if (path.startsWith("/api/")) {

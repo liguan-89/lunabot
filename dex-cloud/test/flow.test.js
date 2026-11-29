@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createPublicKey, randomBytes, verify } from "node:crypto";
+import { createHmac, createPublicKey, randomBytes, verify } from "node:crypto";
 import { createServer } from "node:http";
 import { test } from "node:test";
 
@@ -8,7 +8,7 @@ import { b64u, relaySigningKey } from "../src/crypto.js";
 import { createApp } from "../src/server.js";
 import { openStore } from "../src/store.js";
 
-function start(config) {
+function start(config, { payments = undefined } = {}) {
   const store = openStore(":memory:");
   const codes = [];
   const emailer = async ({ to, text }) => {
@@ -16,7 +16,7 @@ function start(config) {
     codes.push({ to, code: match ? match[0] : "" });
   };
   const relayKey = relaySigningKey(config.relaySeed);
-  const server = createServer(createApp({ config, store, emailer, relayKey, log: (message) => process.stderr.write(`[test] ${message}\n`) }));
+  const server = createServer(createApp({ config, store, emailer, relayKey, payments, log: (message) => process.stderr.write(`[test] ${message}\n`) }));
   return new Promise((resolve) => {
     server.listen(0, "127.0.0.1", () => resolve({ server, store, codes, base: `http://127.0.0.1:${server.address().port}`, config }));
   });
@@ -159,7 +159,7 @@ test("upgrade preview and upgrade are unavailable while no payment provider can 
     const before = app.store.accountByEmail("upgrade@example.com");
 
     for (const path of ["/api/cloud/desktop/upgrade/preview", "/api/cloud/desktop/upgrade"]) {
-      const response = await call(app.base, "POST", path, { plan: "max", source: "app_usage" }, token);
+      const response = await call(app.base, "POST", path, { plan: "max", source: "app_usage", confirmation: "x".repeat(43) }, token);
       assert.equal(response.status, 503);
       assert.equal(response.body.error, "temporarily_unavailable");
     }
@@ -253,6 +253,257 @@ test("email-only product-update consent returns a stable receipt and withdrawal 
     assert.equal(unknown.body.error, "unknown_receipt");
     const invalid = await call(app.base, "POST", "/api/updates-consent", { status: "opted_in", email: "not-an-email", installId: "install-abc123", textVersion: "2026-10-23" });
     assert.equal(invalid.status, 400);
+  } finally {
+    app.server.close();
+    app.store.close();
+  }
+});
+
+const paymentConfig = () => {
+  const base = config();
+  return {
+    ...base,
+    dodo: {
+      ...base.dodo,
+      apiKey: "dodo_test_key",
+      webhookKey: `whsec_${Buffer.from("test-webhook-secret").toString("base64")}`,
+      productIds: { starter: "pdt_starter", personal: "pdt_personal", pro: "pdt_pro", max: "pdt_max" },
+    },
+  };
+};
+
+test("upgrade preview quotes through Dodo and only its one-time confirmation can change the plan", async () => {
+  const calls = [];
+  const payments = {
+    async previewPlanChange(subscriptionId, productId) {
+      calls.push(["preview", subscriptionId, productId]);
+      return {
+        immediate_charge: { summary: { total_amount: 1234, tax: 100, currency: "USD" } },
+        new_plan: { recurring_pre_tax_amount: 8900, status: "active", next_billing_date: "2026-12-29T00:00:00Z" },
+      };
+    },
+    async changePlan(subscriptionId, productId) {
+      calls.push(["change", subscriptionId, productId]);
+      return {};
+    },
+    async getSubscription() {
+      return {
+        subscription_id: "sub_123",
+        customer: { customer_id: "cus_123" },
+        product_id: "pdt_max",
+        status: "active",
+        cancel_at_next_billing_date: false,
+        next_billing_date: "2026-12-29T00:00:00Z",
+      };
+    },
+  };
+  const app = await start(paymentConfig(), { payments });
+  try {
+    const token = await desktopSignIn(app, "upgrade@example.com");
+    const account = app.store.accountByEmail("upgrade@example.com");
+    app.store.updatePlan(account.id, { tier: "pro", status: "active", expiresAt: Date.now() + 20 * 86_400_000 });
+    app.store.upsertPaymentSubscription({
+      accountId: account.id,
+      customerId: "cus_123",
+      subscriptionId: "sub_123",
+      productId: "pdt_pro",
+      status: "active",
+      nextBillingAt: Date.now() + 20 * 86_400_000,
+    });
+
+    const refused = await call(app.base, "POST", "/api/cloud/desktop/upgrade", { plan: "max", source: "app_settings", confirmation: "x".repeat(43) }, token);
+    assert.equal(refused.status, 409);
+    assert.equal(refused.body.error, "confirmation_required");
+
+    const preview = await call(app.base, "POST", "/api/cloud/desktop/upgrade/preview", { plan: "max", source: "app_settings" }, token);
+    assert.equal(preview.status, 200);
+    assert.equal(preview.body.tier, "max");
+    assert.equal(preview.body.from, "pro");
+    assert.equal(preview.body.price, 8900);
+    assert.equal(preview.body.chargeNow, 1234);
+    assert.equal(preview.body.tax, 100);
+    assert.match(preview.body.confirmation, /^[A-Za-z0-9_-]{43}$/);
+    assert.deepEqual(calls, [["preview", "sub_123", "pdt_max"]]);
+    assert.equal(app.store.accountById(account.id).plan_tier, "pro");
+
+    const upgraded = await call(app.base, "POST", "/api/cloud/desktop/upgrade", {
+      plan: "max",
+      source: "app_settings",
+      confirmation: preview.body.confirmation,
+    }, token);
+    assert.equal(upgraded.status, 200);
+    assert.deepEqual(upgraded.body, { cloudContractVersion: 1, status: "upgraded", tier: "max" });
+    assert.deepEqual(calls.at(-1), ["change", "sub_123", "pdt_max"]);
+    assert.equal(app.store.accountById(account.id).plan_tier, "max");
+    assert.equal(app.store.paymentSubscription(account.id).product_id, "pdt_max");
+
+    const replay = await call(app.base, "POST", "/api/cloud/desktop/upgrade", {
+      plan: "max",
+      source: "app_settings",
+      confirmation: preview.body.confirmation,
+    }, token);
+    assert.equal(replay.status, 409);
+    assert.equal(calls.filter(([name]) => name === "change").length, 1);
+  } finally {
+    app.server.close();
+    app.store.close();
+  }
+});
+
+function signedDodoWebhook(body, secret) {
+  const raw = JSON.stringify(body);
+  const id = `wh_${randomBytes(8).toString("hex")}`;
+  const timestamp = Math.floor(Date.now() / 1000);
+  const signature = createHmac("sha256", Buffer.from(secret.replace(/^whsec_/, ""), "base64")).update(`${id}.${timestamp}.${raw}`).digest("base64");
+  return { raw, headers: { "webhook-id": id, "webhook-timestamp": String(timestamp), "webhook-signature": `v1,${signature}` } };
+}
+
+test("an upgrade is refused without charge when Dodo's confirmed price has increased", async () => {
+  let previewCalls = 0, changeCalls = 0;
+  const payments = {
+    async previewPlanChange() {
+      previewCalls += 1;
+      return {
+        immediate_charge: { summary: { total_amount: previewCalls === 1 ? 1000 : 1500, tax: 0, currency: "USD" } },
+        new_plan: { recurring_pre_tax_amount: 8900, status: "active", next_billing_date: "2026-12-29T00:00:00Z" },
+      };
+    },
+    async changePlan() { changeCalls += 1; return {}; },
+  };
+  const app = await start(paymentConfig(), { payments });
+  try {
+    const token = await desktopSignIn(app, "price@example.com");
+    const account = app.store.accountByEmail("price@example.com");
+    app.store.updatePlan(account.id, { tier: "pro", status: "active", expiresAt: Date.now() + 20 * 86_400_000 });
+    app.store.upsertPaymentSubscription({
+      accountId: account.id,
+      customerId: "cus_123",
+      subscriptionId: "sub_123",
+      productId: "pdt_pro",
+      status: "active",
+      nextBillingAt: Date.now() + 20 * 86_400_000,
+    });
+    const preview = await call(app.base, "POST", "/api/cloud/desktop/upgrade/preview", { plan: "max", source: "app_settings" }, token);
+    const refused = await call(app.base, "POST", "/api/cloud/desktop/upgrade", {
+      plan: "max",
+      source: "app_settings",
+      confirmation: preview.body.confirmation,
+    }, token);
+    assert.equal(refused.status, 409);
+    assert.equal(refused.body.error, "price_changed");
+    assert.equal(changeCalls, 0);
+    assert.equal(app.store.accountById(account.id).plan_tier, "pro");
+    assert.equal(app.store.paymentSubscription(account.id).product_id, "pdt_pro");
+  } finally {
+    app.server.close();
+    app.store.close();
+  }
+});
+
+test("checkout only activates after a signed Dodo subscription webhook, and renewal can be cancelled and kept", async () => {
+  const webhookSecret = `whsec_${Buffer.from("test-webhook-secret").toString("base64")}`;
+  const cfg = paymentConfig();
+  cfg.dodo.webhookKey = webhookSecret;
+  const calls = [];
+  const payments = {
+    async createCheckout(input) {
+      calls.push(["checkout", input]);
+      return { session_id: "cs_test_123", checkout_url: "https://test.checkout.dodopayments.com/session/cs_test_123" };
+    },
+    async updateSubscription(subscriptionId, input) {
+      calls.push(["update", subscriptionId, input]);
+      return {
+        subscription_id: subscriptionId,
+        customer: { customer_id: "cus_123" },
+        product_id: "pdt_pro",
+        status: "active",
+        cancel_at_next_billing_date: input.cancel_at_next_billing_date,
+        next_billing_date: "2026-12-29T00:00:00Z",
+      };
+    },
+  };
+  const app = await start(cfg, { payments });
+  try {
+    const token = await desktopSignIn(app, "buyer@example.com");
+    const account = app.store.accountByEmail("buyer@example.com");
+    assert.equal(account.plan_status, "none");
+
+    const checkout = await call(app.base, "POST", "/api/cloud/desktop/checkout", { plan: "pro", source: "app_settings" }, token);
+    assert.equal(checkout.status, 200);
+    assert.equal(checkout.body.url, "https://test.checkout.dodopayments.com/session/cs_test_123");
+    assert.equal(calls[0][1].metadata.lunabot_account_id, account.id);
+    assert.equal(app.store.accountById(account.id).plan_status, "none");
+
+    const event = {
+      business_id: "bus_test",
+      type: "subscription.active",
+      timestamp: new Date().toISOString(),
+      data: {
+        payload_type: "Subscription",
+        subscription_id: "sub_123",
+        customer: { customer_id: "cus_123", email: "buyer@example.com" },
+        product_id: "pdt_pro",
+        status: "active",
+        cancel_at_next_billing_date: false,
+        next_billing_date: "2026-12-29T00:00:00Z",
+        metadata: {
+          lunabot_account_id: account.id,
+          lunabot_checkout_id: checkout.body.url ? app.store.checkoutByProviderSession("cs_test_123").id : "",
+        },
+      },
+    };
+    const signed = signedDodoWebhook(event, webhookSecret);
+    const webhook = await fetch(`${app.base}/api/cloud/webhooks/dodo`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...signed.headers },
+      body: signed.raw,
+    });
+    assert.equal(webhook.status, 200);
+    assert.equal((await webhook.json()).ok, true);
+    assert.equal(app.store.accountById(account.id).plan_tier, "pro");
+    assert.equal(app.store.accountById(account.id).plan_status, "active");
+    assert.equal(app.store.paymentSubscription(account.id).subscription_id, "sub_123");
+    assert.equal(app.store.checkoutByProviderSession("cs_test_123").status, "complete");
+
+    const duplicate = await fetch(`${app.base}/api/cloud/webhooks/dodo`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...signed.headers },
+      body: signed.raw,
+    });
+    assert.equal((await duplicate.json()).duplicate, true);
+
+    app.store.insertCloud({ id: "cloud_main", accountId: account.id, name: "Main", status: "ready", role: "owner", tier: "pro" });
+    const cancel = await call(app.base, "POST", "/api/cloud/desktop/clouds/cloud_main/cancel", {}, token);
+    assert.equal(cancel.status, 200);
+    assert.equal(cancel.body.cloud.cancelAtPeriodEnd, true);
+    assert.equal(app.store.paymentSubscription(account.id).cancel_at_period_end, 1);
+
+    const keep = await call(app.base, "POST", "/api/cloud/desktop/clouds/cloud_main/keep", {}, token);
+    assert.equal(keep.status, 200);
+    assert.equal(keep.body.cloud.cancelAtPeriodEnd, false);
+    assert.equal(app.store.paymentSubscription(account.id).cancel_at_period_end, 0);
+
+    const pastDueEvent = {
+      ...event,
+      type: "subscription.past_due",
+      data: { ...event.data, status: "past_due", past_due_ends_at: "2026-12-20T00:00:00Z" },
+    };
+    const pastDueSigned = signedDodoWebhook(pastDueEvent, webhookSecret);
+    const pastDue = await fetch(`${app.base}/api/cloud/webhooks/dodo`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...pastDueSigned.headers },
+      body: pastDueSigned.raw,
+    });
+    assert.equal(pastDue.status, 200);
+    assert.equal(app.store.accountById(account.id).plan_status, "active");
+    assert.equal(Number(app.store.accountById(account.id).plan_expires_at), Date.parse("2026-12-20T00:00:00Z"));
+
+    const duplicateCheckout = await call(app.base, "POST", "/api/cloud/desktop/checkout", { plan: "max", source: "app_settings" }, token);
+    assert.equal(duplicateCheckout.status, 409);
+    assert.equal(duplicateCheckout.body.error, "already_subscribed");
+
+    const forged = await call(app.base, "POST", "/api/cloud/webhooks/dodo", event, null, { ...signed.headers, "webhook-signature": "v1,invalid" });
+    assert.equal(forged.status, 401);
   } finally {
     app.server.close();
     app.store.close();
