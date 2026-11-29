@@ -10,6 +10,7 @@ export class PaymentError extends Error {
 }
 
 const trimSlash = (value) => String(value ?? "").replace(/\/+$/, "");
+const PRORATION_MODE = "prorated_immediately_keep_cycle";
 
 export function createPaymentClient(config, fetcher = fetch) {
   const dodo = config.dodo ?? {};
@@ -53,14 +54,14 @@ export function createPaymentClient(config, fetcher = fetch) {
       return request("POST", `/subscriptions/${encodeURIComponent(subscriptionId)}/change-plan/preview`, {
         product_id: productId,
         quantity: 1,
-        proration_billing_mode: "prorated_immediately",
+        proration_billing_mode: PRORATION_MODE,
       });
     },
     changePlan(subscriptionId, productId) {
       return request("POST", `/subscriptions/${encodeURIComponent(subscriptionId)}/change-plan`, {
         product_id: productId,
         quantity: 1,
-        proration_billing_mode: "prorated_immediately",
+        proration_billing_mode: PRORATION_MODE,
         effective_at: "immediately",
         on_payment_failure: "prevent_change",
       });
