@@ -793,7 +793,14 @@ route("POST", "/api/cloud/webhooks/dodo", async (ctx) => {
     const scheduledCancelActive = data.status === "cancelled" && data.cancel_at_next_billing_date === true && nextBillingAt && nextBillingAt > Date.now();
     if (active || scheduledCancelActive) {
       ctx.store.updatePlan(account.id, { tier, status: "active", expiresAt: nextBillingAt ?? Date.now() + 30 * DAY_MS });
-    } else if (["cancelled", "expired", "failed", "on_hold", "past_due"].includes(String(data.status))) {
+    } else if (data.status === "past_due") {
+      const graceEndsAt = isoMs(data.past_due_ends_at);
+      if (graceEndsAt && graceEndsAt > Date.now()) {
+        ctx.store.updatePlan(account.id, { tier, status: "active", expiresAt: graceEndsAt });
+      } else {
+        ctx.store.updatePlan(account.id, { tier, status: "past_due", expiresAt: Date.now() });
+      }
+    } else if (["cancelled", "expired", "failed", "on_hold"].includes(String(data.status))) {
       ctx.store.updatePlan(account.id, { tier, status: String(data.status), expiresAt: Date.now() });
     }
   }

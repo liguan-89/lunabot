@@ -440,6 +440,21 @@ test("checkout only activates after a signed Dodo subscription webhook, and rene
     assert.equal(keep.body.cloud.cancelAtPeriodEnd, false);
     assert.equal(app.store.paymentSubscription(account.id).cancel_at_period_end, 0);
 
+    const pastDueEvent = {
+      ...event,
+      type: "subscription.past_due",
+      data: { ...event.data, status: "past_due", past_due_ends_at: "2026-12-20T00:00:00Z" },
+    };
+    const pastDueSigned = signedDodoWebhook(pastDueEvent, webhookSecret);
+    const pastDue = await fetch(`${app.base}/api/cloud/webhooks/dodo`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...pastDueSigned.headers },
+      body: pastDueSigned.raw,
+    });
+    assert.equal(pastDue.status, 200);
+    assert.equal(app.store.accountById(account.id).plan_status, "active");
+    assert.equal(Number(app.store.accountById(account.id).plan_expires_at), Date.parse("2026-12-20T00:00:00Z"));
+
     const duplicateCheckout = await call(app.base, "POST", "/api/cloud/desktop/checkout", { plan: "max", source: "app_settings" }, token);
     assert.equal(duplicateCheckout.status, 409);
     assert.equal(duplicateCheckout.body.error, "already_subscribed");
