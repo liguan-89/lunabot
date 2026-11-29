@@ -52,6 +52,22 @@ const config = () => loadConfig({
   LUNABOT_CLOUD_PLAN_MODE: "pro",
 });
 
+async function desktopSignIn(app, email) {
+  const started = await call(app.base, "POST", "/api/cloud/app/sign-in/start", {
+    email,
+    deviceName: "Test computer",
+    platform: "darwin",
+    appVersion: "2.1.17",
+  });
+  assert.equal(started.status, 200);
+  const verified = await call(app.base, "POST", "/api/cloud/app/sign-in/verify", {
+    attempt: started.body.attempt,
+    code: app.codes.at(-1).code,
+  });
+  assert.equal(verified.status, 200);
+  return verified.body.accessToken;
+}
+
 test("device approval issues a session and the session carries a licence", async () => {
   const app = await start(config());
   try {
@@ -128,6 +144,115 @@ test("email sign-in issues a grant and rejects a wrong code", async () => {
     assert.equal(ok.status, 200);
     assert.match(ok.body.accessToken, /^omc_/);
     assert.equal(ok.body.account.email, "person@example.com");
+  } finally {
+    app.server.close();
+    app.store.close();
+  }
+});
+
+test("upgrade preview and upgrade are unavailable while no payment provider can confirm them, and never change the plan", async () => {
+  const app = await start(config());
+  try {
+    const token = await desktopSignIn(app, "upgrade@example.com");
+    const account = app.store.accountByEmail("upgrade@example.com");
+    app.store.updatePlan(account.id, { tier: "pro", status: "active", expiresAt: Date.now() + 20 * 24 * 60 * 60_000 });
+    const before = app.store.accountByEmail("upgrade@example.com");
+
+    for (const path of ["/api/cloud/desktop/upgrade/preview", "/api/cloud/desktop/upgrade"]) {
+      const response = await call(app.base, "POST", path, { plan: "max", source: "app_usage" }, token);
+      assert.equal(response.status, 503);
+      assert.equal(response.body.error, "temporarily_unavailable");
+    }
+    const after = app.store.accountByEmail("upgrade@example.com");
+    assert.equal(after.plan_tier, before.plan_tier);
+    assert.equal(after.plan_expires_at, before.plan_expires_at);
+    assert.equal(after.plan_version, before.plan_version);
+
+    const invalid = await call(app.base, "POST", "/api/cloud/desktop/upgrade/preview", { plan: "gold", source: "app_usage" }, token);
+    assert.equal(invalid.status, 400);
+  } finally {
+    app.server.close();
+    app.store.close();
+  }
+});
+
+test("cancel feedback, room answers and Cloud interest are kept instead of acknowledged and dropped", async () => {
+  const app = await start(config());
+  try {
+    const token = await desktopSignIn(app, "feedback@example.com");
+    const account = app.store.accountByEmail("feedback@example.com");
+    app.store.insertCloud({ id: "cloud-one", accountId: account.id, name: "My Cloud", status: "ready", role: "owner" });
+
+    const feedback = await call(app.base, "POST", "/api/cloud/desktop/feedback", {
+      cloudId: "cloud-one",
+      answer: "price",
+      expected: "  A cheaper plan.  ",
+      improve: "  Make setup clearer.  ",
+    }, token);
+    assert.equal(feedback.status, 200);
+    const savedFeedback = app.store.db.prepare("SELECT * FROM cloud_feedback WHERE account_id = ?").all(account.id);
+    assert.equal(savedFeedback.length, 1);
+    assert.equal(savedFeedback[0].cloud_id, "cloud-one");
+    assert.equal(savedFeedback[0].answer, "price");
+    assert.equal(savedFeedback[0].expected, "A cheaper plan.");
+    assert.equal(savedFeedback[0].improve, "Make setup clearer.");
+
+    const foreign = await call(app.base, "POST", "/api/cloud/desktop/feedback", { cloudId: "cloud-missing", answer: "price" }, token);
+    assert.equal(foreign.status, 404);
+    assert.equal(app.store.db.prepare("SELECT COUNT(*) AS n FROM cloud_feedback").get().n, 1);
+
+    for (let index = 0; index < 2; index += 1) {
+      const interest = await call(app.base, "POST", "/api/cloud/desktop/interest", { kind: "another_cloud" }, token);
+      assert.equal(interest.status, 200);
+      assert.deepEqual(interest.body, { ok: true });
+    }
+    assert.equal(app.store.db.prepare("SELECT COUNT(*) AS n FROM cloud_interests WHERE account_id = ? AND kind = 'another_cloud'").get(account.id).n, 1);
+
+    const room = await call(app.base, "POST", "/api/cloud/desktop/room", { id: "memory-offer", answer: "not_now" }, token);
+    assert.equal(room.status, 200);
+    assert.equal(app.store.db.prepare("SELECT answer FROM room_answers WHERE account_id = ? AND offer_id = 'memory-offer'").get(account.id).answer, "not_now");
+
+    const resize = await call(app.base, "POST", "/api/cloud/desktop/resize-now", {}, token);
+    assert.equal(resize.status, 503);
+    assert.equal(resize.body.error, "temporarily_unavailable");
+  } finally {
+    app.server.close();
+    app.store.close();
+  }
+});
+
+test("email-only product-update consent returns a stable receipt and withdrawal updates the same address", async () => {
+  const app = await start(config());
+  try {
+    const optIn = await call(app.base, "POST", "/api/updates-consent", {
+      status: "opted_in",
+      email: " Person@Example.com ",
+      installId: "install-abc123",
+      textVersion: "2026-10-23",
+    });
+    assert.equal(optIn.status, 200);
+    assert.match(optIn.body.receipt, /^[A-Za-z0-9_-]{43}$/);
+
+    const again = await call(app.base, "POST", "/api/updates-consent", {
+      status: "opted_in",
+      email: "person@example.com",
+      installId: "install-abc123",
+      textVersion: "2026-10-23",
+    });
+    assert.equal(again.status, 200);
+    assert.equal(again.body.receipt, optIn.body.receipt);
+    assert.equal(app.store.db.prepare("SELECT COUNT(*) AS n FROM email_consents").get().n, 1);
+
+    const withdrawn = await call(app.base, "POST", "/api/updates-consent", { status: "withdrawn", receipt: optIn.body.receipt });
+    assert.equal(withdrawn.status, 200);
+    assert.deepEqual(withdrawn.body, { ok: true });
+    assert.equal(app.store.db.prepare("SELECT status FROM email_consents WHERE email = 'person@example.com'").get().status, "withdrawn");
+
+    const unknown = await call(app.base, "POST", "/api/updates-consent", { status: "withdrawn", receipt: `omc_${"x".repeat(39)}` });
+    assert.equal(unknown.status, 404);
+    assert.equal(unknown.body.error, "unknown_receipt");
+    const invalid = await call(app.base, "POST", "/api/updates-consent", { status: "opted_in", email: "not-an-email", installId: "install-abc123", textVersion: "2026-10-23" });
+    assert.equal(invalid.status, 400);
   } finally {
     app.server.close();
     app.store.close();

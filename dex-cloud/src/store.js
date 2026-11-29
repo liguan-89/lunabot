@@ -2,6 +2,8 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
+import { randomBytesB64u } from "./crypto.js";
+
 const now = () => Date.now();
 
 const TABLES = [
@@ -19,11 +21,17 @@ const TABLES = [
   "CREATE TABLE IF NOT EXISTS team_members (team_id TEXT NOT NULL, account_id TEXT NOT NULL, role TEXT NOT NULL, joined_at INTEGER NOT NULL, PRIMARY KEY (team_id, account_id))",
   "CREATE TABLE IF NOT EXISTS checkouts (id TEXT PRIMARY KEY, account_id TEXT, plan TEXT NOT NULL, source TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, completed_at INTEGER)",
   "CREATE TABLE IF NOT EXISTS consents (account_id TEXT PRIMARY KEY, status TEXT NOT NULL, text_version TEXT NOT NULL, updated_at INTEGER NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS email_consents (email TEXT PRIMARY KEY, status TEXT NOT NULL, text_version TEXT NOT NULL, install_id TEXT, receipt_hash TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS service_secrets (name TEXT PRIMARY KEY, value TEXT NOT NULL, created_at INTEGER NOT NULL)",
   "CREATE TABLE IF NOT EXISTS pages (id TEXT PRIMARY KEY, account_id TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', bytes INTEGER NOT NULL DEFAULT 0, files INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)",
   "CREATE TABLE IF NOT EXISTS page_uploads (token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL, page_id TEXT NOT NULL, action TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL)",
   "CREATE TABLE IF NOT EXISTS pages_access (token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL)",
   "CREATE TABLE IF NOT EXISTS bug_reports (id TEXT PRIMARY KEY, install_id TEXT NOT NULL, source TEXT NOT NULL, description TEXT NOT NULL, app_version TEXT, platform TEXT, diagnostics TEXT, contact_email TEXT, status TEXT NOT NULL DEFAULT 'received', fixed_in TEXT, created_at INTEGER NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS cloud_feedback (id TEXT PRIMARY KEY, account_id TEXT NOT NULL, cloud_id TEXT NOT NULL, answer TEXT NOT NULL, expected TEXT, improve TEXT, created_at INTEGER NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS cloud_interests (account_id TEXT NOT NULL, kind TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (account_id, kind))",
+  "CREATE TABLE IF NOT EXISTS room_answers (account_id TEXT NOT NULL, offer_id TEXT NOT NULL, answer TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (account_id, offer_id))",
   "CREATE INDEX IF NOT EXISTS bug_reports_install ON bug_reports(install_id, created_at)",
+  "CREATE INDEX IF NOT EXISTS cloud_feedback_account ON cloud_feedback(account_id, created_at)",
   "CREATE INDEX IF NOT EXISTS sessions_token ON sessions(token_hash)",
   "CREATE INDEX IF NOT EXISTS control_sessions_token ON control_sessions(token_hash)",
   "CREATE INDEX IF NOT EXISTS installations_account ON installations(account_id)",
@@ -540,6 +548,43 @@ export class Store {
       "ON CONFLICT(account_id) DO UPDATE SET status = excluded.status, text_version = excluded.text_version, updated_at = excluded.updated_at",
     ].join(" ")).run(accountId, status, textVersion, now());
     return this.consent(accountId);
+  }
+
+  serviceSecret(name) {
+    const existing = this.db.prepare("SELECT value FROM service_secrets WHERE name = ?").get(name);
+    if (existing) return existing.value;
+    this.db.prepare("INSERT OR IGNORE INTO service_secrets (name, value, created_at) VALUES (?, ?, ?)").run(name, randomBytesB64u(32), now());
+    return this.db.prepare("SELECT value FROM service_secrets WHERE name = ?").get(name).value;
+  }
+
+  setEmailConsent({ email, status, textVersion, installId = null, receiptHash }) {
+    const stamp = now();
+    this.db.prepare([
+      "INSERT INTO email_consents (email, status, text_version, install_id, receipt_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      "ON CONFLICT(email) DO UPDATE SET status = excluded.status, text_version = excluded.text_version, install_id = excluded.install_id, receipt_hash = excluded.receipt_hash, updated_at = excluded.updated_at",
+    ].join(" ")).run(email, status, textVersion, installId, receiptHash, stamp, stamp);
+  }
+
+  emailConsentByReceiptHash(receiptHash) {
+    return this.db.prepare("SELECT * FROM email_consents WHERE receipt_hash = ?").get(receiptHash) ?? null;
+  }
+
+  insertCloudFeedback({ id, accountId, cloudId, answer, expected = null, improve = null }) {
+    this.db.prepare([
+      "INSERT INTO cloud_feedback (id, account_id, cloud_id, answer, expected, improve, created_at)",
+      "VALUES (?, ?, ?, ?, ?, ?, ?)",
+    ].join(" ")).run(id, accountId, cloudId, answer, expected, improve, now());
+  }
+
+  recordCloudInterest(accountId, kind) {
+    this.db.prepare("INSERT OR IGNORE INTO cloud_interests (account_id, kind, created_at) VALUES (?, ?, ?)").run(accountId, kind, now());
+  }
+
+  recordRoomAnswer(accountId, offerId, answer) {
+    this.db.prepare([
+      "INSERT INTO room_answers (account_id, offer_id, answer, created_at) VALUES (?, ?, ?, ?)",
+      "ON CONFLICT(account_id, offer_id) DO UPDATE SET answer = excluded.answer, created_at = excluded.created_at",
+    ].join(" ")).run(accountId, offerId, answer, now());
   }
 
   insertBugReport({ id, installId, source, description, appVersion = null, platform = null, diagnostics = null, contactEmail = null }) {
