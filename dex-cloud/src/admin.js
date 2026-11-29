@@ -181,7 +181,11 @@ async function attachDodoCheckout(ctx, checkout, accountId, email) {
   } catch (error) {
     throw paymentFailure(error);
   }
-  if (typeof session?.checkout_url !== "string" || !session.checkout_url.startsWith("https://")) throw new HttpError(502, "provider_error");
+  let checkoutOrigin = null;
+  try { checkoutOrigin = new URL(session?.checkout_url ?? "").origin; } catch {}
+  const testMode = new URL(ctx.config.dodo.baseUrl).hostname.startsWith("test.");
+  const expectedOrigin = testMode ? "https://test.checkout.dodopayments.com" : "https://checkout.dodopayments.com";
+  if (checkoutOrigin !== expectedOrigin) throw new HttpError(502, "provider_error");
   ctx.store.setCheckoutProviderSession(checkout.id, session.session_id ?? null);
   ctx.store.setCheckoutCustomerEmail(checkout.id, email);
   return session.checkout_url;
@@ -194,6 +198,8 @@ route("POST", "/api/cloud/desktop/checkout", async (ctx) => {
   if (!validPlan(plan)) throw new HttpError(400, "invalid_request");
   if (!CHECKOUT_SOURCES.has(source)) throw new HttpError(400, "invalid_request");
   rateLimit(ctx, ctx.limits.checkoutIp, `checkout:${ctx.ip}`);
+  const existingSubscription = ctx.store.paymentSubscription(session.account_id);
+  if (session.plan_status === "active" || ["active", "trialing"].includes(String(existingSubscription?.status ?? ""))) throw new HttpError(409, "already_subscribed");
   const checkout = ctx.store.insertCheckout({
     id: `co_${randomBytesB64u(16)}`,
     accountId: session.account_id,
@@ -744,6 +750,8 @@ route("POST", "/api/cloud/checkout/verify", async (ctx) => {
   const { account, row } = await verifyOtp(ctx, { attempt: ctx.body.attempt, code: ctx.body.code, purpose: "checkout" });
   const checkout = ctx.store.checkout(String(row.checkout_id ?? ""));
   if (!checkout || checkout.status !== "open" || Number(checkout.expires_at) <= Date.now()) throw new HttpError(410, "expired");
+  const existingSubscription = ctx.store.paymentSubscription(account.id);
+  if (account.plan_status === "active" || ["active", "trialing"].includes(String(existingSubscription?.status ?? ""))) throw new HttpError(409, "already_subscribed");
   const url = await attachDodoCheckout(ctx, checkout, account.id, account.email);
   json(ctx.res, 200, { ok: true, url });
 });

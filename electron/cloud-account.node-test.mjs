@@ -216,7 +216,8 @@ test("only Luna Bot Cloud and Dodo hosted checkout addresses are ever opened", (
   }
   assert.equal(checkoutDestination("https://cloud.dexai.vip/pro/buy?checkout=cks_123", { fixture: true }), "https://cloud.dexai.vip/pro/buy?checkout=cks_123");
   assert.equal(checkoutDestination("https://checkout.dodopayments.com/session/cks_123"), "https://checkout.dodopayments.com/session/cks_123");
-  assert.equal(checkoutDestination("https://test.checkout.dodopayments.com/session/cks_123"), "https://test.checkout.dodopayments.com/session/cks_123");
+  assert.equal(checkoutDestination("https://test.checkout.dodopayments.com/session/cks_123"), null);
+  assert.equal(checkoutDestination("https://test.checkout.dodopayments.com/session/cks_123", { fixture: true }), "https://test.checkout.dodopayments.com/session/cks_123");
   assert.deepEqual([...CHECKOUT_SOURCES], ["app_card", "app_howto", "app_menu", "app_settings", "app_routines", "app_pages", "app_whats_new_pro", "app_whats_new_team", "app_onboarding"]);
 });
 

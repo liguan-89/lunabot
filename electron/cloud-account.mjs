@@ -66,7 +66,8 @@ export function checkoutDestination(value, { fixture = false, staging = false } 
   let url;
   try { url = new URL(value); } catch { return null; }
   const cloud = fixture ? [CHECKOUT_ORIGIN, TEST_CHECKOUT_ORIGIN] : staging ? [TEST_CHECKOUT_ORIGIN] : [CHECKOUT_ORIGIN];
-  if (![...cloud, ...DODO_CHECKOUT_ORIGINS].includes(url.origin) || url.username || url.password || url.hash || value.includes("#")) return null;
+  const dodo = fixture || staging ? DODO_CHECKOUT_ORIGINS : [DODO_CHECKOUT_ORIGINS[0]];
+  if (![...cloud, ...dodo].includes(url.origin) || url.username || url.password || url.hash || value.includes("#")) return null;
   return url.href;
 }
 // Never accept an address from the renderer.
