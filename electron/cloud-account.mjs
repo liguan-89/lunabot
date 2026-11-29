@@ -59,13 +59,15 @@ export function cancelSurvey(input) {
 export const ADD_BLOCKS = Object.freeze(["cap", "checkout_open", "rate", "signups_closed"]);
 const ADD_INTERVALS = Object.freeze(["month", "year"]);
 const CHECKOUT_ORIGIN = CLOUD_ORIGIN, TEST_CHECKOUT_ORIGIN = STAGING_CLOUD_ORIGIN;
-/** Only Luna Bot Cloud's own HTTPS checkout origin, with no credentials and no fragment; anything else is never opened. */
+const DODO_CHECKOUT_ORIGINS = Object.freeze(["https://checkout.dodopayments.com", "https://test.checkout.dodopayments.com"]);
+/** Only Luna Bot Cloud's own HTTPS checkout origin or Dodo's hosted checkout, with no credentials and no fragment; anything else is never opened. */
 export function checkoutDestination(value, { fixture = false, staging = false } = {}) {
   if (typeof value !== "string" || value.length > 2048) return null;
   let url;
   try { url = new URL(value); } catch { return null; }
-  const allowed = fixture ? [CHECKOUT_ORIGIN, TEST_CHECKOUT_ORIGIN] : staging ? [TEST_CHECKOUT_ORIGIN] : [CHECKOUT_ORIGIN];
-  if (!allowed.includes(url.origin) || url.username || url.password || url.hash || value.includes("#")) return null;
+  const cloud = fixture ? [CHECKOUT_ORIGIN, TEST_CHECKOUT_ORIGIN] : staging ? [TEST_CHECKOUT_ORIGIN] : [CHECKOUT_ORIGIN];
+  const dodo = fixture || staging ? DODO_CHECKOUT_ORIGINS : [DODO_CHECKOUT_ORIGINS[0]];
+  if (![...cloud, ...dodo].includes(url.origin) || url.username || url.password || url.hash || value.includes("#")) return null;
   return url.href;
 }
 // Never accept an address from the renderer.

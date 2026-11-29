@@ -207,7 +207,7 @@ test("what this person may buy: the session's own offer when signed in, else the
   assert.deepEqual(fallback.plans.map(plan => plan.trialDays ?? null), [null, null]); assert.equal(fallback.refundDays, 14);
 });
 
-test("Luna Bot Cloud's own checkout page is the only checkout address ever opened", () => {
+test("only Luna Bot Cloud and Dodo hosted checkout addresses are ever opened", () => {
   assert.equal(checkoutDestination("https://cloud.dexai.vip/pro/buy?checkout=cks_123&x=1"), "https://cloud.dexai.vip/pro/buy?checkout=cks_123&x=1");
   for (const url of ["https://staging.cloud.dexai.vip/pro/buy?checkout=1", "http://cloud.dexai.vip/pro/buy?checkout=1", "https://cloud.dexai.vip.evil.test/pro/buy?checkout=1",
     "https://user:pw@cloud.dexai.vip/pro/buy?checkout=1", "https://cloud.dexai.vip/pro/buy?checkout=1#x", "https://cloud.dexai.vip/pro/buy?checkout=1#",
@@ -215,7 +215,8 @@ test("Luna Bot Cloud's own checkout page is the only checkout address ever opene
     assert.equal(checkoutDestination(url), null, String(url));
   }
   assert.equal(checkoutDestination("https://cloud.dexai.vip/pro/buy?checkout=cks_123", { fixture: true }), "https://cloud.dexai.vip/pro/buy?checkout=cks_123");
-  assert.deepEqual([...CHECKOUT_SOURCES], ["app_card", "app_howto", "app_menu", "app_settings", "app_routines", "app_pages", "app_whats_new_pro", "app_whats_new_team", "app_onboarding"]);
+  assert.equal(checkoutDestination("https://checkout.dodopayments.com/session/cks_123"), "https://checkout.dodopayments.com/session/cks_123"); assert.equal(checkoutDestination("https://test.checkout.dodopayments.com/session/cks_123"), null);
+  assert.equal(checkoutDestination("https://test.checkout.dodopayments.com/session/cks_123", { fixture: true }), "https://test.checkout.dodopayments.com/session/cks_123"); assert.deepEqual([...CHECKOUT_SOURCES], ["app_card", "app_howto", "app_menu", "app_settings", "app_routines", "app_pages", "app_whats_new_pro", "app_whats_new_team", "app_onboarding"]);
 });
 
 test("signed in, a checkout is the Admin's for this account, opened in the browser only on Luna Bot Cloud's own page; then the session is asked every 3 seconds for 30 minutes", async t => {
@@ -251,7 +252,7 @@ test("signed in, a checkout is the Admin's for this account, opened in the brows
   f.cloud = { state: "ready", origin: "https://home-7f3k2.fly.dev" };
   await f.client.refresh(); assert.equal(f.delay, 60_000, "ready: back to every minute");
   f.entitlement = { plan: "free", status: "inactive", expiresAt: null, version: 2 }; f.cloud = undefined; await f.client.refresh();
-  for (const url of ["https://evil.example.test/pay", "https://user:pw@test.checkout.dodopayments.com/s", `${DODO}#token`]) {
+  for (const url of ["https://evil.example.test/pay", "https://user:pw@test.checkout.dodopayments.com/s", "https://test.checkout.dodopayments.com.evil.test/s", `${DODO}#token`]) {
     f.checkout = { status: 200, body: { cloudContractVersion: 1, url } }; f.browsers = [];
     assert.equal((await f.client.checkout("pro", "app_menu")).outcome, "failed", url); assert.deepEqual(f.browsers, []);
   }
