@@ -47,15 +47,23 @@ export function piCustomModelsFromEnv(env: Record<string, string | undefined>): 
     .filter(Boolean))];
 }
 
+/** anthropic-messages calls `<baseUrl>/v1/messages`; OpenAI-shaped endpoints are saved with `/v1`, which would be
+ *  doubled into /v1/v1/messages there. The other pi APIs need the path kept. */
+export function piCustomBaseUrl(baseUrl: string, protocol: PiCustomProtocol): string {
+  const trimmed = baseUrl.replace(/\/+$/, "");
+  return protocol === "anthropic" ? trimmed.replace(/\/v1$/i, "") : trimmed;
+}
+
 export function piCustomProviderFromEnv(env: Record<string, string | undefined>): PiCustomProvider | null {
-  const baseUrl = env[PI_CUSTOM_ENV.baseUrl]?.trim();
-  if (!baseUrl) return null;
+  const raw = env[PI_CUSTOM_ENV.baseUrl]?.trim();
+  if (!raw) return null;
   const models = piCustomModelsFromEnv(env);
   if (!models.length) return null;
+  const protocol = piCustomProtocol(env[PI_CUSTOM_ENV.protocol]);
   return {
     displayName: env[PI_CUSTOM_ENV.displayName]?.trim() || PI_CUSTOM_PROVIDER_NAME,
-    protocol: piCustomProtocol(env[PI_CUSTOM_ENV.protocol]),
-    baseUrl,
+    protocol,
+    baseUrl: piCustomBaseUrl(raw, protocol),
     apiKey: env[PI_CUSTOM_ENV.auth]?.trim() ?? "",
     models,
   };
