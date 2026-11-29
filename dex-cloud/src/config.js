@@ -139,6 +139,11 @@ export function loadRelaySeed(config, readFile = (path) => readFileSync(path, "u
   return seed;
 }
 
+export function dodoAttempted(config) {
+  const dodo = config.dodo ?? {};
+  return Boolean(dodo.apiKey || dodo.webhookKey || Object.values(dodo.productIds ?? {}).some(Boolean));
+}
+
 export function dodoConfigured(config) {
   const dodo = config.dodo ?? {};
   return Boolean(dodo.apiKey && dodo.webhookKey && Object.values(dodo.productIds ?? {}).every(Boolean));

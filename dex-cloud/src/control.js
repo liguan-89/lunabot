@@ -1,3 +1,4 @@
+import { planActive } from "./accounts.js";
 import {
   cleanEmail,
   cleanInstallationClientId,
@@ -216,6 +217,7 @@ route("POST", /^\/v1\/clouds\/[A-Za-z0-9_-]{1,64}\/pairing$/, async (ctx) => {
   const id = ctx.path.split("/")[3];
   const cloud = ctx.store.cloud(id);
   if (!cloud || cloud.account_id !== session.account_id || cloud.status === "ended") throw new HttpError(404, "not_found");
+  if (!planActive(ctx.store.accountById(session.account_id))) throw new HttpError(403, "payment_required");
   try {
     const grant = await ctx.provisioner.pairing(cloud);
     json(ctx.res, 200, grant);

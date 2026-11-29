@@ -23,7 +23,7 @@ const TABLES = [
   "CREATE TABLE IF NOT EXISTS consents (account_id TEXT PRIMARY KEY, status TEXT NOT NULL, text_version TEXT NOT NULL, updated_at INTEGER NOT NULL)",
   "CREATE TABLE IF NOT EXISTS email_consents (email TEXT PRIMARY KEY, status TEXT NOT NULL, text_version TEXT NOT NULL, install_id TEXT, receipt_hash TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)",
   "CREATE TABLE IF NOT EXISTS service_secrets (name TEXT PRIMARY KEY, value TEXT NOT NULL, created_at INTEGER NOT NULL)",
-  "CREATE TABLE IF NOT EXISTS payment_subscriptions (account_id TEXT PRIMARY KEY, customer_id TEXT NOT NULL, subscription_id TEXT NOT NULL UNIQUE, product_id TEXT NOT NULL, status TEXT NOT NULL, cancel_at_period_end INTEGER NOT NULL DEFAULT 0, next_billing_at INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS payment_subscriptions (account_id TEXT PRIMARY KEY, customer_id TEXT NOT NULL, subscription_id TEXT NOT NULL UNIQUE, product_id TEXT NOT NULL, status TEXT NOT NULL, cancel_at_period_end INTEGER NOT NULL DEFAULT 0, next_billing_at INTEGER, last_event_at INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)",
   "CREATE TABLE IF NOT EXISTS upgrade_confirmations (id TEXT PRIMARY KEY, account_id TEXT NOT NULL, subscription_id TEXT NOT NULL, tier TEXT NOT NULL, product_id TEXT NOT NULL, price INTEGER NOT NULL, charge_now INTEGER NOT NULL, tax INTEGER NOT NULL, currency TEXT NOT NULL, next_billing_at INTEGER, trial INTEGER NOT NULL, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL, consumed_at INTEGER)",
   "CREATE TABLE IF NOT EXISTS payment_events (webhook_id TEXT PRIMARY KEY, type TEXT NOT NULL, created_at INTEGER NOT NULL)",
   "CREATE TABLE IF NOT EXISTS pages (id TEXT PRIMARY KEY, account_id TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', bytes INTEGER NOT NULL DEFAULT 0, files INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)",
@@ -86,6 +86,7 @@ const MIGRATIONS = [
   "ALTER TABLE checkouts ADD COLUMN provider_session_id TEXT",
   "ALTER TABLE checkouts ADD COLUMN customer_email TEXT",
   "ALTER TABLE installations ADD COLUMN relay_host_id TEXT",
+  "ALTER TABLE payment_subscriptions ADD COLUMN last_event_at INTEGER",
 ];
 
 const CLOUD_UPDATES = {
@@ -500,6 +501,14 @@ export class Store {
     return this.db.prepare("SELECT * FROM clouds WHERE status IN ('setting_up','ready','offline')").all();
   }
 
+  paymentBlockedClouds(at) {
+    return this.db.prepare([
+      "SELECT c.* FROM clouds c JOIN accounts a ON a.id = c.account_id",
+      "WHERE c.role = 'owner' AND c.team_id IS NULL AND c.status IN ('setting_up','ready','offline','stopped')",
+      "AND (a.plan_status != 'active' OR a.plan_expires_at IS NULL OR a.plan_expires_at <= ?)",
+    ].join(" ")).all(at);
+  }
+
   deleteCloud(id) {
     this.db.prepare("DELETE FROM clouds WHERE id = ?").run(id);
   }
@@ -537,14 +546,15 @@ export class Store {
     return this.db.prepare("SELECT * FROM payment_subscriptions WHERE subscription_id = ?").get(subscriptionId) ?? null;
   }
 
-  upsertPaymentSubscription({ accountId, customerId, subscriptionId, productId, status, cancelAtPeriodEnd = false, nextBillingAt = null }) {
+  upsertPaymentSubscription({ accountId, customerId, subscriptionId, productId, status, cancelAtPeriodEnd = false, nextBillingAt = null, eventAt = null }) {
     const stamp = now();
     this.db.prepare([
-      "INSERT INTO payment_subscriptions (account_id, customer_id, subscription_id, product_id, status, cancel_at_period_end, next_billing_at, created_at, updated_at)",
-      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO payment_subscriptions (account_id, customer_id, subscription_id, product_id, status, cancel_at_period_end, next_billing_at, last_event_at, created_at, updated_at)",
+      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       "ON CONFLICT(account_id) DO UPDATE SET customer_id = excluded.customer_id, subscription_id = excluded.subscription_id, product_id = excluded.product_id,",
-      "status = excluded.status, cancel_at_period_end = excluded.cancel_at_period_end, next_billing_at = excluded.next_billing_at, updated_at = excluded.updated_at",
-    ].join(" ")).run(accountId, customerId, subscriptionId, productId, status, cancelAtPeriodEnd ? 1 : 0, nextBillingAt, stamp, stamp);
+      "status = excluded.status, cancel_at_period_end = excluded.cancel_at_period_end, next_billing_at = excluded.next_billing_at,",
+      "last_event_at = COALESCE(excluded.last_event_at, payment_subscriptions.last_event_at), updated_at = excluded.updated_at",
+    ].join(" ")).run(accountId, customerId, subscriptionId, productId, status, cancelAtPeriodEnd ? 1 : 0, nextBillingAt, eventAt, stamp, stamp);
   }
 
   insertUpgradeConfirmation({ id, accountId, subscriptionId, tier, productId, price, chargeNow, tax, currency, nextBillingAt = null, trial = false, expiresAt }) {

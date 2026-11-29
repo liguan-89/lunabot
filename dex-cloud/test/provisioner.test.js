@@ -178,3 +178,21 @@ test("removing a cloud releases its managed desktop slot after the home volume i
   await provisioner.remove(store.cloud(id));
   assert.deepEqual(releases, [id]);
 });
+
+
+test("an expired plan suspends its cloud for payment without deleting its volume", async () => {
+  const store = openStore(":memory:");
+  store.insertAccount({ id: "acc-1", email: "expired@example.com", planTier: "pro", planStatus: "active", planExpiresAt: Date.now() - 1 });
+  const docker = fakeDocker();
+  const provisioner = createProvisioner({ config: config(), store, docker, log: () => {} });
+  const id = insertCloud(store, "c-payment0001");
+  store.updateCloud(id, { status: "ready" });
+  assert.deepEqual(store.paymentBlockedClouds(Date.now()).map((cloud) => cloud.id), [id]);
+  const row = await provisioner.suspendForPayment(store.cloud(id));
+  assert.equal(row.status, "payment_problem");
+  assert.equal(row.power_state, "asleep");
+  assert.equal(row.setup_step, null);
+  assert.deepEqual(docker.calls.filter(([name]) => name === "stopContainer"), [["stopContainer", `dexcloud-${id}`]]);
+  assert.deepEqual(store.paymentBlockedClouds(Date.now()), []);
+  assert.ok(!docker.calls.some(([name]) => name === "removeVolume"), "payment suspension keeps the data volume");
+});

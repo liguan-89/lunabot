@@ -1,3 +1,5 @@
+import { planActive } from "./accounts.js";
+
 import { connect, createServer } from "node:net";
 
 const MAX_HEADER_BYTES = 16 * 1024;
@@ -29,6 +31,7 @@ export function createRouter({ config, store, log = console.log }) {
       if (!host.endsWith(`.${config.cloudHostSuffix}`)) return refuse(421, "Misdirected Request");
       const cloud = store.cloudByHostname(host);
       if (!cloud || !["setting_up", "ready", "offline"].includes(cloud.status)) return refuse(404, "Not Found");
+      if (!planActive(store.accountById(cloud.account_id))) return refuse(402, "Payment Required");
       routed = true;
       const upstream = connect(8080, `dexcloud-${cloud.id}`);
       upstream.on("connect", () => {

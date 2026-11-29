@@ -1,4 +1,4 @@
-import { grantFor, sessionPayload } from "./accounts.js";
+import { grantFor, planActive, sessionPayload } from "./accounts.js";
 import { dodoConfigured } from "./config.js";
 import {
   cleanDeviceName,
@@ -157,7 +157,7 @@ route("POST", "/api/cloud/desktop/approve/verify", async (ctx) => {
 });
 
 route("GET", "/api/public/config", async (ctx) => {
-  json(ctx.res, 200, publicConfig());
+  json(ctx.res, 200, publicConfig(ctx.config));
 });
 
 async function attachDodoCheckout(ctx, checkout, accountId, email) {
@@ -218,6 +218,10 @@ function requirePayments(ctx) {
 function tierForProduct(config, productId) {
   for (const [tier, id] of Object.entries(config.dodo?.productIds ?? {})) if (id === productId) return tier;
   return null;
+}
+
+function requireActivePlan(session) {
+  if (!planActive(session)) throw new HttpError(403, "payment_required");
 }
 
 function paymentSubscription(ctx, session) {
@@ -329,8 +333,11 @@ route("POST", "/api/cloud/desktop/upgrade", async (ctx) => {
     throw paymentFailure(error);
   }
   const currentCharge = Number(recheck?.immediate_charge?.summary?.total_amount);
-  if (!Number.isSafeInteger(currentCharge)) throw new HttpError(502, "plan_change_unavailable");
-  if (currentCharge > Number(agreed.charge_now)) throw new HttpError(409, "price_changed");
+  const currentPrice = Number(recheck?.new_plan?.recurring_pre_tax_amount);
+  if (!Number.isSafeInteger(currentCharge) || !Number.isSafeInteger(currentPrice) || recheck?.immediate_charge?.summary?.currency !== "USD") {
+    throw new HttpError(502, "plan_change_unavailable");
+  }
+  if (currentCharge > Number(agreed.charge_now) || currentPrice > Number(agreed.price)) throw new HttpError(409, "price_changed");
   if (!ctx.store.consumeUpgradeConfirmation(confirmation)) throw new HttpError(409, "confirmation_required");
   let changed;
   try {
@@ -411,6 +418,7 @@ function ownCloud(ctx, session, id = null) {
 
 route("POST", "/api/cloud/desktop/wake", async (ctx) => {
   const session = sessions(ctx);
+  requireActivePlan(session);
   const cloud = ownCloud(ctx, session);
   if (!cloud) throw new HttpError(404, "not_found");
   if (cloud.status === "ready") return json(ctx.res, 200, { state: "awake" });
@@ -434,6 +442,7 @@ route("POST", "/api/cloud/desktop/disk", async (ctx) => {
 
 route("POST", "/api/cloud/desktop/pairing", async (ctx) => {
   const session = sessions(ctx);
+  requireActivePlan(session);
   const cloud = ownCloud(ctx, session, typeof ctx.body.cloudId === "string" ? ctx.body.cloudId : null);
   if (!cloud) throw new HttpError(404, "not_found");
   try {
@@ -685,7 +694,7 @@ function renewalPayload(cloud, subscription) {
       primary: true,
       cancelAtPeriodEnd: cancelled,
       ...(cancelled || !renewsAt ? {} : { renewsAt }),
-      renewal: { trial: subscription.status === "trialing", endsAt: renewsAt, keptDays: 0 },
+      renewal: { trial: subscription.status === "trialing", endsAt: renewsAt, keptDays: null },
     },
   };
 }
@@ -777,6 +786,13 @@ route("POST", "/api/cloud/webhooks/dodo", async (ctx) => {
     return json(ctx.res, 200, { ok: true, unmatched: true });
   }
 
+  const eventAt = isoMs(ctx.body.timestamp);
+  const existingSubscription = ctx.store.paymentSubscriptionBySubscriptionId(data.subscription_id);
+  if (eventAt && Number(existingSubscription?.last_event_at) > eventAt) {
+    ctx.store.recordPaymentEvent(webhookId, String(ctx.body.type ?? ""));
+    return json(ctx.res, 200, { ok: true, stale: true });
+  }
+
   const nextBillingAt = isoMs(data.next_billing_date);
   ctx.store.upsertPaymentSubscription({
     accountId: account.id,
@@ -786,6 +802,7 @@ route("POST", "/api/cloud/webhooks/dodo", async (ctx) => {
     status: String(data.status ?? ""),
     cancelAtPeriodEnd: data.cancel_at_next_billing_date === true,
     nextBillingAt,
+    eventAt,
   });
 
   const tier = tierForProduct(ctx.config, String(data.product_id ?? ""));
@@ -801,7 +818,7 @@ route("POST", "/api/cloud/webhooks/dodo", async (ctx) => {
       } else {
         ctx.store.updatePlan(account.id, { tier, status: "past_due", expiresAt: Date.now() });
       }
-    } else if (["cancelled", "expired", "failed", "on_hold"].includes(String(data.status))) {
+    } else if (["cancelled", "expired", "failed", "on_hold", "paused"].includes(String(data.status))) {
       ctx.store.updatePlan(account.id, { tier, status: String(data.status), expiresAt: Date.now() });
     }
   }

@@ -114,7 +114,13 @@ export function createProvisioner({ config, store, docker, desktopPool = null, g
       if (!(await waitHealthy(cloud))) {
         // No container came up, so `awake` would be a lie the row keeps forever
         // (nothing retries on its own): sleep it, and a wake re-provisions.
-        store.updateCloud(cloud.id, { status: "offline", setup_step: null, setup_progress: null, power_state: "asleep" });
+        if (store.cloud(cloud.id).status !== "payment_problem") {
+          store.updateCloud(cloud.id, { status: "offline", setup_step: null, setup_progress: null, power_state: "asleep" });
+        }
+        return;
+      }
+      if (store.cloud(cloud.id).status === "payment_problem") {
+        await docker.stopContainer(containerName(cloud.id));
         return;
       }
       store.updateCloud(cloud.id, {
@@ -129,7 +135,9 @@ export function createProvisioner({ config, store, docker, desktopPool = null, g
       // Docker errors carry the daemon's own message in `body` ("No such image:
       // …"); without it the log shows only the status code.
       log(`cloud ${cloud.id} provisioning failed: ${error?.body?.message ?? error?.message ?? error}`);
-      store.updateCloud(cloud.id, { status: "offline", setup_step: null, setup_progress: null, power_state: "asleep" });
+      if (store.cloud(cloud.id).status !== "payment_problem") {
+        store.updateCloud(cloud.id, { status: "offline", setup_step: null, setup_progress: null, power_state: "asleep" });
+      }
     }
   }
 
@@ -181,6 +189,16 @@ export function createProvisioner({ config, store, docker, desktopPool = null, g
     async stop(cloud) {
       await docker.stopContainer(containerName(cloud.id));
       store.updateCloud(cloud.id, { status: "stopped", power_state: "asleep" });
+      return store.cloud(cloud.id);
+    },
+
+    async suspendForPayment(cloud) {
+      try {
+        await docker.stopContainer(containerName(cloud.id));
+      } catch (error) {
+        log(`cloud ${cloud.id} payment suspension could not stop its container: ${error?.message ?? error}`);
+      }
+      store.updateCloud(cloud.id, { status: "payment_problem", power_state: "asleep", setup_step: null, setup_progress: null });
       return store.cloud(cloud.id);
     },
 
