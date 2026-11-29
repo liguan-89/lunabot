@@ -266,6 +266,7 @@ const paymentConfig = () => {
     dodo: {
       ...base.dodo,
       apiKey: "dodo_test_key",
+      webhookKey: `whsec_${Buffer.from("test-webhook-secret").toString("base64")}`,
       productIds: { starter: "pdt_starter", personal: "pdt_personal", pro: "pdt_pro", max: "pdt_max" },
     },
   };

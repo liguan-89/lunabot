@@ -141,5 +141,5 @@ export function loadRelaySeed(config, readFile = (path) => readFileSync(path, "u
 
 export function dodoConfigured(config) {
   const dodo = config.dodo ?? {};
-  return Boolean(dodo.apiKey && Object.values(dodo.productIds ?? {}).every(Boolean));
+  return Boolean(dodo.apiKey && dodo.webhookKey && Object.values(dodo.productIds ?? {}).every(Boolean));
 }

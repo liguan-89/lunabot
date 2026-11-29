@@ -729,6 +729,7 @@ route("POST", /^\/api\/cloud\/desktop\/clouds\/[A-Za-z0-9_-]{1,64}\/keep$/, asyn
 route("POST", "/api/cloud/checkout/create", async (ctx) => {
   const plan = ctx.body.plan;
   if (!validPlan(plan)) throw new HttpError(400, "invalid_request");
+  requirePayments(ctx);
   rateLimit(ctx, ctx.limits.checkoutIp, `checkout:${ctx.ip}`);
   const checkout = ctx.store.insertCheckout({
     id: `co_${randomBytesB64u(16)}`,
