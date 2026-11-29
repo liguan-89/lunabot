@@ -224,6 +224,12 @@ function requireActivePlan(session) {
   if (!planActive(session)) throw new HttpError(403, "payment_required");
 }
 
+function subscriptionInUse(subscription) {
+  const status = String(subscription?.status ?? "");
+  if (["active", "trialing", "past_due", "on_hold", "paused"].includes(status)) return true;
+  return status === "cancelled" && Number(subscription?.cancel_at_period_end) === 1 && Number(subscription?.next_billing_at) > Date.now();
+}
+
 function paymentSubscription(ctx, session) {
   const subscription = ctx.store.paymentSubscription(session.account_id);
   if (!subscription || !["active", "trialing"].includes(String(subscription.status))) throw new HttpError(409, "not_subscribed");
@@ -784,6 +790,12 @@ route("POST", "/api/cloud/webhooks/dodo", async (ctx) => {
   if (!account) {
     ctx.store.recordPaymentEvent(webhookId, String(ctx.body.type ?? ""));
     return json(ctx.res, 200, { ok: true, unmatched: true });
+  }
+
+  const localSubscription = ctx.store.paymentSubscription(account.id);
+  if (localSubscription && localSubscription.subscription_id !== data.subscription_id && subscriptionInUse(localSubscription)) {
+    ctx.store.recordPaymentEvent(webhookId, String(ctx.body.type ?? ""));
+    return json(ctx.res, 200, { ok: true, ignored: true, reason: "duplicate_subscription" });
   }
 
   const eventAt = isoMs(ctx.body.timestamp);

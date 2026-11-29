@@ -174,3 +174,47 @@ test("an inactive plan cannot wake or pair its cloud", async () => {
     await close(app);
   }
 });
+
+
+test("a renewal webhook advances the paid period instead of expiring the account", async () => {
+  const cfg = paymentConfig();
+  const app = await start(cfg, {});
+  try {
+    await desktopSignIn(app, "renewal@example.com");
+    const account = app.store.accountByEmail("renewal@example.com");
+    assert.equal((await postWebhook(app, subscriptionEvent(account, "active", "2026-11-01T00:00:00Z"), cfg.dodo.webhookKey)).status, 200);
+    const renewed = subscriptionEvent(account, "active", "2026-12-29T00:00:01Z", {
+      payment_id: "pay_renewal_1",
+      next_billing_date: "2027-01-29T00:00:00Z",
+    });
+    renewed.type = "subscription.renewed";
+    assert.equal((await postWebhook(app, renewed, cfg.dodo.webhookKey)).status, 200);
+    const row = app.store.accountById(account.id);
+    assert.equal(row.plan_status, "active");
+    assert.equal(Number(row.plan_expires_at), Date.parse("2027-01-29T00:00:00Z"));
+  } finally {
+    await close(app);
+  }
+});
+
+test("a second subscription cannot overwrite an active subscription", async () => {
+  const cfg = paymentConfig();
+  const app = await start(cfg, {});
+  try {
+    await desktopSignIn(app, "duplicate@example.com");
+    const account = app.store.accountByEmail("duplicate@example.com");
+    assert.equal((await postWebhook(app, subscriptionEvent(account, "active", "2026-11-01T00:00:00Z"), cfg.dodo.webhookKey)).status, 200);
+    const second = subscriptionEvent(account, "active", "2026-11-01T00:01:00Z", {
+      subscription_id: "sub_second",
+      product_id: "pdt_max",
+    });
+    const answer = await postWebhook(app, second, cfg.dodo.webhookKey);
+    assert.equal(answer.body.reason, "duplicate_subscription");
+    const row = app.store.paymentSubscription(account.id);
+    assert.equal(row.subscription_id, "sub_123");
+    assert.equal(row.product_id, "pdt_pro");
+    assert.equal(app.store.accountById(account.id).plan_tier, "pro");
+  } finally {
+    await close(app);
+  }
+});
