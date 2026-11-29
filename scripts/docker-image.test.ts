@@ -43,7 +43,6 @@ function chain(target: string): Step[] {
 const shipped = () => all.filter(s => s.name !== "build" && s.name !== "edge" && s.name !== "tunnel").flatMap(s => s.steps);
 const npmInstall = (step: Step) => step.op === "RUN" && /\bnpm install\b/.test(step.args);
 const browserRun = () => chain("runtime").find(step => step.op === "RUN" && step.args.includes("agent-browser install"))!;
-const grokRun = (steps: Step[]) => steps.findIndex(step => step.op === "RUN" && step.args.includes("https://x.ai/cli/install.sh"));
 // The keys step parses Chrome for Testing's JSON with jq, as on GitHub's runners.
 const jq = process.platform === "win32" ? "" : spawnSync("sh", ["-c", "command -v jq"], { encoding: "utf8" }).stdout.trim();
 
@@ -118,33 +117,17 @@ describe("container images", () => {
     expect(chain("server").filter(step => step.args.includes("--from=build")).every(step => step.args.startsWith("--from=build --chown=lunabot:lunabot "))).toBe(true);
   });
 
-  it("installs the pinned Grok in Cloud home only, beneath the engines and the app, from a home the same step removes", () => {
-    const home = chain("cloud-home");
-    const grok = grokRun(home);
-    expect(grok).toBeGreaterThan(-1);
-    expect(home.slice(0, grok)).toContainEqual({ op: "ARG", args: "GROK_VERSION=1.0.41" });
-    // pinned, so an engine release or a code change does not re-pull it
-    expect(grok).toBeLessThan(home.findLastIndex(npmInstall));
-    expect(grok).toBeGreaterThan(home.indexOf(browserRun()));
-    expect(grok).toBeLessThan(home.findIndex(step => step.args.includes("--from=build")));
-    const { args } = home[grok];
-    // the installer and the version check write only to a throwaway home, gone by the end of the step
-    expect(args.match(/\bHOME=\S+/g)).toEqual(["HOME=/tmp/grok-install", "HOME=/tmp/grok-install"]);
-    expect(args).toMatch(/ && install -m 0755 "\$\(readlink -f \/tmp\/grok-install\/\.grok\/bin\/grok\)" \/usr\/local\/bin\/grok /);
-    expect(args).toContain('grep -qF "grok $GROK_VERSION "');
-    expect(args).toMatch(/ && rm -rf \/tmp\/grok-install; +fi$/);
-    expect(grokRun(chain("server"))).toBe(-1);
-  });
-
-  it("scans the saved images for every throwaway build directory, and for one Grok", () => {
+  it("scans the saved images for every throwaway build directory, and no retired agent CLIs", () => {
     const scan = (workflow.jobs["build-and-smoke"].steps as { name?: string; run?: string }[])
       .find(step => step.name?.startsWith("Prove each image ships its files once"))!.run!;
     const cache = new RegExp(/cache = re\.compile\(r"(.*)"\)/.exec(scan)![1]);
     const removed = shipped().flatMap(step => [...step.args.matchAll(/\brm -rf ([^;&|]+)/g)].flatMap(match => match[1].trim().split(/\s+/)));
     const throwaway = [...new Set(removed.filter(path => path.startsWith("/tmp/")))].sort();
-    expect(throwaway).toEqual(["/tmp/grok-install", "/tmp/node-compile-cache", "/tmp/npm-cache", "/tmp/omb-build-home", "/tmp/uv-install"]);
+    expect(throwaway).toEqual(["/tmp/node-compile-cache", "/tmp/npm-cache", "/tmp/omb-build-home", "/tmp/uv-install"]);
     for (const path of throwaway) expect(cache.test(`${path.slice(1)}/leftover`), path).toBe(true);
-    expect(scan).toContain('grok = files["usr/local/bin/grok"]');
+    expect(scan).toContain('usr/local/bin/grok');
+    expect(scan).toContain('usr/local/bin/claude');
+    expect(scan).toContain('usr/local/bin/codex');
   });
 
   it("keeps each image's runtime contract", () => {
@@ -288,12 +271,12 @@ describe("container images", () => {
     expect(runtime.findIndex(step => step.op === "ARG" && step.args.startsWith("CHROMIUM_CACHE_TAG="))).toBeLessThan(runtime.indexOf(browserRun()));
     expect(browserRun().args).toContain("${CHROMIUM_CACHE_TAG");
     const home = all.find(s => s.name === "cloud-home")!.steps;
-    expect(home).toContainEqual({ op: "ARG", args: 'CLOUD_HOME_ENGINES="@anthropic-ai/claude-code @openai/codex @earendil-works/pi-coding-agent"' });
+    expect(home).toContainEqual({ op: "ARG", args: 'CLOUD_HOME_ENGINES="@earendil-works/pi-coding-agent"' });
     // the engines' install, not the tools layer's pinned pnpm beneath it
     const engines = home.find(step => npmInstall(step) && step.args.includes("$CLOUD_HOME_ENGINES"));
     expect(engines?.args).toContain("${ENGINES_CACHE_TAG");
     const keys = (workflow.jobs.publish.steps as { id?: string; env?: Record<string, string> }[]).find(step => step.id === "keys")!;
-    expect(keys.env!.CLOUD_HOME_ENGINES).toBe("@anthropic-ai/claude-code @openai/codex @earendil-works/pi-coding-agent");
+    expect(keys.env!.CLOUD_HOME_ENGINES).toBe("@earendil-works/pi-coding-agent");
   });
 
   it.skipIf(!jq)("resolves the current Chrome and engine releases, and keys on the date when a lookup fails", () => {
@@ -303,7 +286,7 @@ describe("container images", () => {
       temporaryDirectories.push(root);
       const fake = (name: string, body: string) => writeFileSync(join(root, name), `#!/bin/sh\n${ok ? body : "exit 1"}\n`, { mode: 0o755 });
       fake("curl", `case "$*" in *madison*) printf ' chromium | 150.0.7871.100-1~deb12u1 | bookworm          | arm64\\n chromium | 156.0.8078.73-1~deb12u1  | bookworm-security | arm64\\n';; *) echo '{"channels":{"Stable":{"version":"154.0.8037.92","downloads":{}}}}';; esac`);
-      fake("npm", `case "$2" in @anthropic-ai/claude-code@latest) echo 2.1.291;; @openai/codex@latest) echo 0.160.1;; @earendil-works/pi-coding-agent@latest) echo 1.6.0;; *) exit 1;; esac`);
+      fake("npm", `case "$2" in @earendil-works/pi-coding-agent@latest) echo 1.6.0;; *) exit 1;; esac`);
       const output = join(root, "output");
       writeFileSync(output, "");
       const result = spawnSync("bash", ["-e", "-c", keys.run!], {
@@ -315,11 +298,11 @@ describe("container images", () => {
     expect(resolve(true)).toEqual({
       chrome: "154.0.8037.92",
       chromium: "156.0.8078.73-1~deb12u1",
-      engines: "@anthropic-ai/claude-code@2.1.291 @openai/codex@0.160.1 @earendil-works/pi-coding-agent@1.6.0",
+      engines: "@earendil-works/pi-coding-agent@1.6.0",
       engines_tag: "",
     });
     const today = `date-${new Date().toISOString().slice(0, 10)}`;
-    expect(resolve(false)).toEqual({ chrome: today, chromium: today, engines: "@anthropic-ai/claude-code @openai/codex @earendil-works/pi-coding-agent", engines_tag: today });
+    expect(resolve(false)).toEqual({ chrome: today, chromium: today, engines: "@earendil-works/pi-coding-agent", engines_tag: today });
   });
 
   // An init collects browser processes whose parents exit, and Chrome gets the
