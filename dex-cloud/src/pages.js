@@ -133,9 +133,9 @@ $("send").onclick = async () => {
 $("activate").onclick = async () => {
   $("status").textContent = "正在验证…";
   try {
-    await post("/api/cloud/checkout/verify", { checkoutId, attempt, code: $("code").value });
-    $("status").textContent = "已开通。回到 Luna Bot，它会自动刷新。"; $("status").className = "status ok";
-    $("send").disabled = true; $("activate").disabled = true;
+    const data = await post("/api/cloud/checkout/verify", { checkoutId, attempt, code: $("code").value });
+    if (data.url) { location.href = data.url; return; }
+    $("status").textContent = "支付服务暂时不可用，请稍后再试。"; $("status").className = "status bad";
   } catch (error) { $("status").textContent = error.message; $("status").className = "status bad"; }
 };`;
   return layout("开通", body, script, "/cloud");

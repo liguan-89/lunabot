@@ -91,6 +91,18 @@ export function loadConfig(env = process.env) {
     cloudMaxPerAccount: int(env.LUNABOT_CLOUD_CLOUD_MAX_PER_ACCOUNT, 1, { min: 0, max: 20 }),
     cloudProvisionTimeoutMs: int(env.LUNABOT_CLOUD_CLOUD_PROVISION_TIMEOUT_MS, 180_000, { min: 30_000, max: 600_000 }),
     routerPort: int(env.LUNABOT_CLOUD_ROUTER_PORT, 8792, { min: 1, max: 65535 }),
+    dodo: {
+      apiKey: secretValue(env.LUNABOT_CLOUD_DODO_API_KEY),
+      webhookKey: secretValue(env.LUNABOT_CLOUD_DODO_WEBHOOK_KEY),
+      baseUrl: trim(env.LUNABOT_CLOUD_DODO_BASE_URL) || (trim(env.LUNABOT_CLOUD_DODO_ENV).toLowerCase() === "live" ? "https://live.dodopayments.com" : "https://test.dodopayments.com"),
+      productIds: {
+        starter: trim(env.LUNABOT_CLOUD_DODO_PRODUCT_STARTER),
+        personal: trim(env.LUNABOT_CLOUD_DODO_PRODUCT_PERSONAL),
+        pro: trim(env.LUNABOT_CLOUD_DODO_PRODUCT_PRO),
+        max: trim(env.LUNABOT_CLOUD_DODO_PRODUCT_MAX),
+      },
+      trialDays: int(env.LUNABOT_CLOUD_DODO_TRIAL_DAYS, 7, { min: 0, max: 90 }),
+    },
     desktop: {
       host: trim(env.LUNABOT_CLOUD_DESKTOP_HOST),
       sshPort: int(env.LUNABOT_CLOUD_DESKTOP_SSH_PORT, 22, { min: 1, max: 65535 }),
@@ -125,4 +137,9 @@ export function loadRelaySeed(config, readFile = (path) => readFileSync(path, "u
     throw new Error("LUNABOT_CLOUD_RELAY_TOKEN_SEED must be a base64url 32-byte Ed25519 seed");
   }
   return seed;
+}
+
+export function dodoConfigured(config) {
+  const dodo = config.dodo ?? {};
+  return Boolean(dodo.apiKey && Object.values(dodo.productIds ?? {}).every(Boolean));
 }
