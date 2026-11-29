@@ -215,10 +215,8 @@ test("only Luna Bot Cloud and Dodo hosted checkout addresses are ever opened", (
     assert.equal(checkoutDestination(url), null, String(url));
   }
   assert.equal(checkoutDestination("https://cloud.dexai.vip/pro/buy?checkout=cks_123", { fixture: true }), "https://cloud.dexai.vip/pro/buy?checkout=cks_123");
-  assert.equal(checkoutDestination("https://checkout.dodopayments.com/session/cks_123"), "https://checkout.dodopayments.com/session/cks_123");
-  assert.equal(checkoutDestination("https://test.checkout.dodopayments.com/session/cks_123"), null);
-  assert.equal(checkoutDestination("https://test.checkout.dodopayments.com/session/cks_123", { fixture: true }), "https://test.checkout.dodopayments.com/session/cks_123");
-  assert.deepEqual([...CHECKOUT_SOURCES], ["app_card", "app_howto", "app_menu", "app_settings", "app_routines", "app_pages", "app_whats_new_pro", "app_whats_new_team", "app_onboarding"]);
+  assert.equal(checkoutDestination("https://checkout.dodopayments.com/session/cks_123"), "https://checkout.dodopayments.com/session/cks_123"); assert.equal(checkoutDestination("https://test.checkout.dodopayments.com/session/cks_123"), null);
+  assert.equal(checkoutDestination("https://test.checkout.dodopayments.com/session/cks_123", { fixture: true }), "https://test.checkout.dodopayments.com/session/cks_123"); assert.deepEqual([...CHECKOUT_SOURCES], ["app_card", "app_howto", "app_menu", "app_settings", "app_routines", "app_pages", "app_whats_new_pro", "app_whats_new_team", "app_onboarding"]);
 });
 
 test("signed in, a checkout is the Admin's for this account, opened in the browser only on Luna Bot Cloud's own page; then the session is asked every 3 seconds for 30 minutes", async t => {
