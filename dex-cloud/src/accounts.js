@@ -1,4 +1,4 @@
-import { dodoConfigured } from "./config.js";
+import { dodoAttempted, dodoConfigured } from "./config.js";
 import { hmacHex, newEightDigit, randomBytesB64u, randomToken, sha256Hex } from "./crypto.js";
 
 const TEN_YEARS_MS = 10 * 365 * 24 * 60 * 60 * 1000;
@@ -10,7 +10,7 @@ export function newAccountId() {
 export function createAccount(store, config, email) {
   const existing = store.accountByEmail(email);
   if (existing) return existing;
-  const pro = config.planMode !== "free" && !dodoConfigured(config);
+  const pro = config.planMode !== "free" && !dodoConfigured(config) && !dodoAttempted(config);
   return store.insertAccount({
     id: newAccountId(),
     email,
@@ -20,8 +20,12 @@ export function createAccount(store, config, email) {
   });
 }
 
+export function planActive(account, at = Date.now()) {
+  return account?.plan_status === "active" && Number(account.plan_expires_at) > at;
+}
+
 export function entitlementFor(account, now = Date.now()) {
-  const active = account.plan_status === "active" && Number(account.plan_expires_at) > now;
+  const active = planActive(account, now);
   if (!active) {
     return { plan: "free", status: "none", expiresAt: null, version: Number(account.plan_version ?? 1) };
   }

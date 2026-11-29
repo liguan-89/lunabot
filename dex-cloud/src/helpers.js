@@ -18,16 +18,18 @@ export const UPGRADE_SOURCES = new Set(["app_usage", "app_settings", "app_room"]
 
 export const planFor = (tier) => PLANS.find((plan) => plan.tier === tier) ?? null;
 
-export function publicConfig() {
+export function publicConfig(config) {
+  const configured = Number(config?.dodo?.trialDays);
+  const trialDays = Number.isSafeInteger(configured) && configured >= 0 && configured <= 90 ? configured : 7;
   return {
     plans: PLANS.map((plan) => ({
       tier: plan.tier,
       price: { currency: "USD", interval: "month", amount: plan.priceUsd * 100 },
-      trialDays: 7,
+      trialDays,
       label: plan.name,
     })),
-    trialDays: 7,
-    trial: { days: 7, creditUsd: 0, reminderDays: 2 },
+    trialDays,
+    trial: { days: trialDays, creditUsd: 0, reminderDays: 2 },
     refundDays: 14,
   };
 }

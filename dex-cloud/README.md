@@ -111,7 +111,7 @@ The two `/v1` paths belong to the phone relay. Everything else is Luna Bot Cloud
 | `LUNABOT_CLOUD_RESEND_API_KEY` | Resend HTTP API instead of SMTP |
 | `LUNABOT_CLOUD_DEV_CODES` | `1` prints codes to the log; development only |
 | `LUNABOT_CLOUD_SIGNUP_OPEN` | `0` refuses new addresses |
-| `LUNABOT_CLOUD_PLAN_MODE` | `pro` (default) grants a long-lived self-hosted licence; `free` does not |
+| `LUNABOT_CLOUD_PLAN_MODE` | `pro` (default) grants a long-lived self-hosted licence only while no Dodo payment setting is present; `free` never does. Any partial Dodo configuration fails closed instead of granting paid access |
 | `LUNABOT_CLOUD_LATEST_VERSION` | version written into `/update.json` |
 | `LUNABOT_CLOUD_APK_PATH` / `LUNABOT_CLOUD_UPDATE_PATH` | Android package and update manifest on the volume |
 | `LUNABOT_CLOUD_DESKTOP_DIR` | desktop installers and `latest*.yml` feeds, served at `/desktop/<file>` |
