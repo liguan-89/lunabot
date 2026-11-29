@@ -358,6 +358,48 @@ function signedDodoWebhook(body, secret) {
   return { raw, headers: { "webhook-id": id, "webhook-timestamp": String(timestamp), "webhook-signature": `v1,${signature}` } };
 }
 
+test("an upgrade is refused without charge when Dodo's confirmed price has increased", async () => {
+  let previewCalls = 0, changeCalls = 0;
+  const payments = {
+    async previewPlanChange() {
+      previewCalls += 1;
+      return {
+        immediate_charge: { summary: { total_amount: previewCalls === 1 ? 1000 : 1500, tax: 0, currency: "USD" } },
+        new_plan: { recurring_pre_tax_amount: 8900, status: "active", next_billing_date: "2026-12-29T00:00:00Z" },
+      };
+    },
+    async changePlan() { changeCalls += 1; return {}; },
+  };
+  const app = await start(paymentConfig(), { payments });
+  try {
+    const token = await desktopSignIn(app, "price@example.com");
+    const account = app.store.accountByEmail("price@example.com");
+    app.store.updatePlan(account.id, { tier: "pro", status: "active", expiresAt: Date.now() + 20 * 86_400_000 });
+    app.store.upsertPaymentSubscription({
+      accountId: account.id,
+      customerId: "cus_123",
+      subscriptionId: "sub_123",
+      productId: "pdt_pro",
+      status: "active",
+      nextBillingAt: Date.now() + 20 * 86_400_000,
+    });
+    const preview = await call(app.base, "POST", "/api/cloud/desktop/upgrade/preview", { plan: "max", source: "app_settings" }, token);
+    const refused = await call(app.base, "POST", "/api/cloud/desktop/upgrade", {
+      plan: "max",
+      source: "app_settings",
+      confirmation: preview.body.confirmation,
+    }, token);
+    assert.equal(refused.status, 409);
+    assert.equal(refused.body.error, "price_changed");
+    assert.equal(changeCalls, 0);
+    assert.equal(app.store.accountById(account.id).plan_tier, "pro");
+    assert.equal(app.store.paymentSubscription(account.id).product_id, "pdt_pro");
+  } finally {
+    app.server.close();
+    app.store.close();
+  }
+});
+
 test("checkout only activates after a signed Dodo subscription webhook, and renewal can be cancelled and kept", async () => {
   const webhookSecret = `whsec_${Buffer.from("test-webhook-secret").toString("base64")}`;
   const cfg = paymentConfig();
