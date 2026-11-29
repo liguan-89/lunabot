@@ -177,7 +177,7 @@ async function attachDodoCheckout(ctx, checkout, accountId, email) {
   };
   let session;
   try {
-    session = await ctx.payments.createCheckout(input);
+    session = await ctx.payments.createCheckout(input, checkout.id);
   } catch (error) {
     throw paymentFailure(error);
   }
@@ -334,7 +334,7 @@ route("POST", "/api/cloud/desktop/upgrade", async (ctx) => {
   if (!ctx.store.consumeUpgradeConfirmation(confirmation)) throw new HttpError(409, "confirmation_required");
   let changed;
   try {
-    changed = await ctx.payments.changePlan(subscription.subscription_id, agreed.product_id);
+    changed = await ctx.payments.changePlan(subscription.subscription_id, agreed.product_id, confirmation);
   } catch (error) {
     throw paymentFailure(error);
   }

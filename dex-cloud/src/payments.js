@@ -17,7 +17,7 @@ export function createPaymentClient(config, fetcher = fetch) {
   if (!dodo.apiKey) return null;
   const baseUrl = trimSlash(dodo.baseUrl || "https://test.dodopayments.com");
 
-  async function request(method, path, body = undefined) {
+  async function request(method, path, body = undefined, idempotencyKey = null) {
     let response;
     try {
       response = await fetcher(`${baseUrl}${path}`, {
@@ -25,6 +25,7 @@ export function createPaymentClient(config, fetcher = fetch) {
         headers: {
           authorization: `Bearer ${dodo.apiKey}`,
           "content-type": "application/json",
+          ...(idempotencyKey ? { "idempotency-key": idempotencyKey } : {}),
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         signal: AbortSignal.timeout(30_000),
@@ -47,8 +48,8 @@ export function createPaymentClient(config, fetcher = fetch) {
   }
 
   return {
-    createCheckout(input) {
-      return request("POST", "/checkouts", input);
+    createCheckout(input, idempotencyKey = null) {
+      return request("POST", "/checkouts", input, idempotencyKey);
     },
     previewPlanChange(subscriptionId, productId) {
       return request("POST", `/subscriptions/${encodeURIComponent(subscriptionId)}/change-plan/preview`, {
@@ -57,14 +58,14 @@ export function createPaymentClient(config, fetcher = fetch) {
         proration_billing_mode: PRORATION_MODE,
       });
     },
-    changePlan(subscriptionId, productId) {
+    changePlan(subscriptionId, productId, idempotencyKey = null) {
       return request("POST", `/subscriptions/${encodeURIComponent(subscriptionId)}/change-plan`, {
         product_id: productId,
         quantity: 1,
         proration_billing_mode: PRORATION_MODE,
         effective_at: "immediately",
         on_payment_failure: "prevent_change",
-      });
+      }, idempotencyKey);
     },
     getSubscription(subscriptionId) {
       return request("GET", `/subscriptions/${encodeURIComponent(subscriptionId)}`);

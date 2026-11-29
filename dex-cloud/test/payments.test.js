@@ -9,13 +9,15 @@ test("Dodo plan changes use the prorated difference while keeping the billing cy
   const client = createPaymentClient({
     dodo: { apiKey: "key", baseUrl: "https://test.dodopayments.com" },
   }, async (url, init) => {
-    bodies.push({ url, body: JSON.parse(init.body) });
+    bodies.push({ url, body: JSON.parse(init.body), idempotencyKey: init.headers["idempotency-key"] ?? null });
     return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
   });
   await client.previewPlanChange("sub_123", "pdt_max");
-  await client.changePlan("sub_123", "pdt_max");
+  await client.changePlan("sub_123", "pdt_max", "confirm_123");
   assert.equal(bodies.length, 2);
   for (const call of bodies) assert.equal(call.body.proration_billing_mode, "prorated_immediately_keep_cycle");
+  assert.equal(bodies[0].idempotencyKey, null);
+  assert.equal(bodies[1].idempotencyKey, "confirm_123");
 });
 
 test("Dodo webhook signatures verify the exact raw body and reject a changed body", () => {
