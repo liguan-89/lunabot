@@ -162,12 +162,24 @@ export function keyEntry(id: KeyId): KeyEntry {
   return entry;
 }
 
-/** With Azure OpenAI chosen for Live calls, the row for their key is about the Azure resource: required, and no OpenAI key. */
+/** With its own provider chosen for Live calls, the row for their key is about that service: what the credential is,
+ * where it comes from, and that it is not an OpenAI key (so a pasted OpenAI key is flagged, not accepted quietly). */
 export function shownKeyEntry(id: KeyId, config: ConfigStatus | null | undefined): KeyEntry {
   const entry = keyEntry(id);
-  if (id !== "liveKey" || config?.live?.provider !== "azure" || !entry.target) return entry;
-  const { shape: _openAiShape, ...target } = entry.target;
-  return { ...entry, name: "Azure OpenAI", labelKey: "call.live.azureKeyField", purposeKey: "keys.purpose.liveKeyAzure", target: { ...target, placeholder: "…", href: "https://portal.azure.com" } };
+  const provider = config?.live?.provider;
+  if (id !== "liveKey" || !provider || provider === "openai" || !entry.target) return entry;
+  const { shape: _notAnOpenAiKey, ...target } = entry.target;
+  if (provider === "azure") return { ...entry, name: "Azure OpenAI", labelKey: "call.live.azureKeyField", purposeKey: "keys.purpose.liveKeyAzure", target: { ...target, placeholder: "…", href: "https://portal.azure.com" } };
+  // Doubao's credential is the speech app's Access Token (no `sk-` prefix); Qwen's is a DashScope key from Bailian, which has one.
+  const volc = provider === "volc";
+  return {
+    ...entry,
+    name: volc ? "Doubao" : "Qwen",
+    labelKey: volc ? "call.live.volcKey" : "call.live.qwenKey",
+    purposeKey: volc ? "keys.purpose.liveKeyVolc" : "keys.purpose.liveKeyQwen",
+    words: volc ? [...entry.words, "doubao", "volcengine", "access token"] : [...entry.words, "qwen", "dashscope", "bailian"],
+    target: { ...target, placeholder: volc ? "…" : "sk-…", href: volc ? "https://console.volcengine.com/speech/app" : "https://bailian.console.aliyun.com/?apiKey=1#/api-key" },
+  };
 }
 
 export function keySection(entry: KeyEntry) {

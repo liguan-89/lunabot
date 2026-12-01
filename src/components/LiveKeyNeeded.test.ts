@@ -37,7 +37,8 @@ it("opens Settings at the OpenAI key in Voice and calls, and puts the prompt awa
   expect(f.dispatch).toHaveBeenCalledExactlyOnceWith({ type: "toggleAppSettings", open: true, section: "connections" });
   let request: ReturnType<typeof useKeyFocus> = null;
   renderToStaticMarkup(createElement(() => { request = useKeyFocus(); return null; }));
-  expect(request).toMatchObject({ id: "openai", row: "liveCalls" });
+  // `liveCalls` was a row of its own before the engine refactor; the key row that exists is `liveKey`.
+  expect(request).toMatchObject({ id: "liveKey", row: "liveKey" });
   finishKeyFocus(request!);
   expect(f.dismiss).toHaveBeenCalledOnce();
 });
@@ -59,4 +60,28 @@ it("with Azure chosen and no endpoint yet, asks for the endpoint first: a key is
   const html = renderToStaticMarkup(createElement(LiveKeyNeeded));
   expect(html).toContain('placeholder="https://my-resource.openai.azure.com"');
   expect(html).not.toContain('aria-label="Azure OpenAI key for Live calls"');
+});
+
+// Doubao and Qwen keep their credential here, not behind "Open API keys": their row in Settings is about their own service.
+for (const [provider, heading, field] of [
+  ["volc", "Live calls through Doubao need the speech app&#x27;s App ID and its Access Token.", "Doubao Access Token for Live calls"],
+  ["qwen", "Live calls through Qwen need the realtime gateway address and a DashScope key.", "Qwen realtime key for Live calls"],
+] as const) {
+  it(`with ${provider} chosen, asks for its own credential in place rather than an OpenAI key`, () => {
+    f.live = { configured: false, provider, voice: "", readTypedReplies: true, idleMinutes: 5 };
+    const html = renderToStaticMarkup(createElement(LiveKeyNeeded));
+    expect(html).toContain(heading);
+    expect(html).toContain(`aria-label="${field}"`);
+    expect(html).toContain("Via your own realtime provider, billed by them.");
+    expect(html).not.toContain("Open API keys");
+    expect(html).not.toContain("OpenAI key stays");
+    expect(html).not.toContain("OpenAI GPT-Live");
+  });
+}
+
+it("with Doubao chosen, the token field carries no `sk-` hint, which its Access Token never has", () => {
+  f.live = { configured: false, provider: "volc", voice: "", readTypedReplies: true, idleMinutes: 5 };
+  const html = renderToStaticMarkup(createElement(LiveKeyNeeded));
+  expect(html).toContain('placeholder="…"');
+  expect(html).not.toContain('placeholder="sk-…"');
 });

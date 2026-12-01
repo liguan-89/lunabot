@@ -128,7 +128,7 @@ export function LiveCallSettings({ onClose }: { onClose: () => void }) {
       {live.keySource !== "live" && azure && <div className="-mt-2 text-[12px] text-ink-tertiary">{t("call.live.azureNeedsKey")}</div>}
       {live.keySource !== "live" && own && !azure && <div className="-mt-2 text-[12px] text-ink-tertiary">{t("call.live.ownNeedsKey")}</div>}
       {live.keySource !== "live" && !own && (
-        <div className="-mt-2 text-[12px] text-ink-tertiary">{t(live.keySource === "openai" ? "call.live.keyFromApiKeys" : "call.live.needsKey")} <KeysLink id="openai" purpose="liveCalls" /></div>
+        <div className="-mt-2 text-[12px] text-ink-tertiary">{t(live.keySource === "openai" ? "call.live.keyFromApiKeys" : "call.live.needsKey")} <KeysLink id="liveKey" /></div>
       )}
       {changingKey && <LiveKeySetup compact onSaved={() => setChangingKey(false)} />}
       <div className="text-[12px] text-ink-tertiary">{disclosure} {cost}</div>

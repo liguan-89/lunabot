@@ -11,8 +11,10 @@ export const CALL_MODES: ReadonlyArray<{ id: CallMode; label: LocaleKey }> = [
   { id: "live", label: "call.mode.live" },
 ];
 
-export function liveDisclosure({ cloudHome = false, azure = false }: { cloudHome?: boolean; azure?: boolean } = {}): string {
+/** `own`: the call goes through the person's own realtime service (Doubao, Qwen), whose name the copy leaves out. */
+export function liveDisclosure({ cloudHome = false, azure = false, own = false }: { cloudHome?: boolean; azure?: boolean; own?: boolean } = {}): string {
   if (azure) return t(cloudHome ? "call.live.disclosureAzureCloud" : "call.live.disclosureAzure");
+  if (own) return t(cloudHome ? "call.live.disclosureOwnCloud" : "call.live.disclosureOwn");
   return t(cloudHome ? "call.live.disclosureCloud" : "call.live.disclosure");
 }
 
