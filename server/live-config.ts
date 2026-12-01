@@ -55,9 +55,12 @@ export function usableLiveKey(live: LiveConfig | undefined): string | undefined 
   return key && target && (live?.keyFor ?? "openai") === target ? key : undefined;
 }
 
-/** What to save for a change to `live`: a new key is tied to where calls now go, and any other change of where they go
- * forgets the old one. On the desktop the OS store keeps a copy the server cannot delete, which comes back as
- * LUNABOT_OPENAI_LIVE_KEY at the next launch: "nowhere" keeps that copy unusable until a key is saved again. */
+/** What to save for a change to `live`: a new key is tied to where calls now go, and a change of where they go
+ * forgets the old key by writing a tombstone ("nowhere") so the desktop OS store's undeletable copy comes back unused
+ * at the next launch. That tombstone is only needed where the endpoint is editable — `azure:<host>` / `qwen:<host>`,
+ * which an admin session or paired phone could repoint at their own gateway. Doubao's host is fixed, so its token can
+ * never be sent anywhere but Volcengine: a switch away keeps `key`/`keyFor` as is, switching back revives it, and
+ * `usableLiveKey` still only hands it out where `keyFor` matches. OpenAI's Live key keeps the tombstone. */
 export function liveSavePatch(current: LiveConfig | undefined, patch: LiveConfig): LiveConfig {
   const { keyFor: _fromRequest, ...asked } = patch;
   const target = liveKeyTarget({ ...current, ...asked });
@@ -65,6 +68,9 @@ export function liveSavePatch(current: LiveConfig | undefined, patch: LiveConfig
     if (!target) throw Object.assign(new Error(LIVE_KEY_NEEDS_ENDPOINT), { status: 400 });
     return { ...asked, keyFor: target };
   }
+  // Doubao's host is fixed: leaving it keeps the token (no `key` in the patch and no explicit clear), and switching back
+  // revives it. Any other end keeps the tombstone.
+  if (asked.key === undefined && current?.keyFor === "volc") return asked;
   return asked.key !== undefined || target !== liveKeyTarget(current) ? { ...asked, key: "", keyFor: NOWHERE } : asked;
 }
 
