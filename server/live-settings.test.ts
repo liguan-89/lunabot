@@ -348,7 +348,9 @@ describe("Live calls through Doubao realtime speech", () => {
     const onVolc: LiveConfig = { provider: "volc", volcAppId: "6255978659", key: "tok", keyFor: "volc" };
     expect(usableLiveKey(onVolc)).toBe("tok");
     expect(usableLiveKey({ ...onVolc, volcAppId: "9999999999" })).toBe("tok");
-    expect(liveSavePatch(onVolc, { provider: "openai" })).toEqual({ provider: "openai", key: "", keyFor: "nowhere" });
+    // volc's host is fixed, so its token can never go to another provider: switching to openai keeps it (unusable
+    // while openai is chosen), and switching back to volc revives it. Only an explicit clear forgets it.
+    expect(liveSavePatch(onVolc, { provider: "openai" })).toEqual({ provider: "openai" });
     expect(liveSavePatch(onVolc, { volcModel: "2.2.0.0" })).toEqual({ volcModel: "2.2.0.0" });
   });
 
@@ -358,5 +360,31 @@ describe("Live calls through Doubao realtime speech", () => {
     expect(usableLiveKey(merged)).toBe("operators");
     expect(merged).toMatchObject({ provider: "volc", volcAppId: "6255978659", volcModel: "2.2.0.0", keyFor: "volc" });
     expect(usableLiveKey(liveConfigWithEnv({ provider: "volc" }, { LUNABOT_OPENAI_LIVE_KEY: "operators" }))).toBeUndefined();
+  });
+});
+
+describe("Doubao's Live key survives a round trip", () => {
+  it("keeps Doubao's token through a Qwen gateway and back, because its host is fixed", () => {
+    const onVolc: LiveConfig = { provider: "volc", volcAppId: "6255978659", key: "tok", keyFor: "volc" };
+    const toQwen = { ...onVolc, ...liveSavePatch(onVolc, { provider: "qwen", qwenEndpoint: "https://gw.example.com" }) };
+    expect(toQwen).toMatchObject({ provider: "qwen", key: "tok", keyFor: "volc" });
+    expect(usableLiveKey(toQwen)).toBeUndefined();
+    const back = { ...toQwen, ...liveSavePatch(toQwen, { provider: "volc" }) };
+    expect(usableLiveKey(back)).toBe("tok");
+  });
+
+  it("still forgets OpenAI's Live key when moving away, because it keeps the tombstone", () => {
+    const onOpenai: LiveConfig = { provider: "openai", key: "sk-live", keyFor: "openai" };
+    expect(liveSavePatch(onOpenai, { provider: "volc", volcAppId: "1" })).toEqual({ provider: "volc", volcAppId: "1", key: "", keyFor: "nowhere" });
+  });
+
+  it("still forgets a gateway key when moving away, because its host can be repointed", () => {
+    const onQwen: LiveConfig = { provider: "qwen", qwenEndpoint: "https://gw.example.com", key: "qk", keyFor: "qwen:gw.example.com" };
+    expect(liveSavePatch(onQwen, { provider: "openai" })).toEqual({ provider: "openai", key: "", keyFor: "nowhere" });
+  });
+
+  it("forgets a fixed-end key when it is cleared on purpose", () => {
+    const onVolc: LiveConfig = { provider: "volc", volcAppId: "6255978659", key: "tok", keyFor: "volc" };
+    expect(liveSavePatch(onVolc, { key: "" })).toEqual({ key: "", keyFor: "nowhere" });
   });
 });
