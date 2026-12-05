@@ -10,7 +10,7 @@ export interface McpSignInStatus {
 }
 
 interface Deps {
-  api: (path: string, init?: { method?: string; body?: string }) => Promise<any>;
+  api: (path: string, init?: { method?: string; body?: string }) => Promise<unknown>;
   open: (url: string) => Promise<void>;
   sleep?: (ms: number) => Promise<void>;
   signal?: AbortSignal;
@@ -38,7 +38,7 @@ export function mcpSignInLink(value: string | null | undefined): string | null {
 export async function runMcpSignIn(name: string, deps: Deps): Promise<McpSignInStatus> {
   const base = `/api/mcp/servers/${encodeURIComponent(name)}/sign-in`;
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
-  const started = (await deps.api(base, { method: "POST" })).auth as McpSignInStatus;
+  const started = (await deps.api(base, { method: "POST" }) as { auth: McpSignInStatus }).auth;
   if (started.phase !== "waiting") return started;
   let cancellation: Promise<unknown> | undefined;
   const cancel = () => cancellation ??= started.flowId
@@ -78,7 +78,7 @@ export async function runMcpSignIn(name: string, deps: Deps): Promise<McpSignInS
         status = await Promise.race([
           completed,
           cancelled,
-          deps.api(`${base}/${started.flowId}`).then((response) => response.auth as McpSignInStatus),
+          deps.api(`${base}/${started.flowId}`).then((response) => (response as { auth: McpSignInStatus }).auth),
         ]);
         if (deps.signal?.aborted) return cancelledStatus;
       } catch {
@@ -97,5 +97,5 @@ export async function completeMcpSignIn(name: string, flowId: string, callbackUr
   const result = await api(`/api/mcp/servers/${encodeURIComponent(name)}/sign-in/${encodeURIComponent(flowId)}`, {
     method: "POST", body: JSON.stringify({ callbackUrl: callbackUrl.trim() }),
   });
-  return result.auth as McpSignInStatus;
+  return (result as { auth: McpSignInStatus }).auth;
 }

@@ -74,4 +74,4 @@ async function chooseRoot(): Promise<React.ReactNode> {
 document.title = productName();
 void Promise.all([bootstrapBrand(), chooseRoot(), pageLanguage]).then(([, root]) => {
   createRoot(document.getElementById("root")!).render(<StrictMode><PageBoundary>{root}</PageBoundary></StrictMode>);
-});
+}).catch((error) => console.error(error));

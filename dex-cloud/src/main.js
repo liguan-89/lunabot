@@ -40,6 +40,7 @@ server.listen(config.port, config.host, () => {
 });
 
 const router = createRouter({ config, store, log });
+// Bind on all interfaces so Docker-networked containers can reach the router.
 router.listen(config.routerPort, "0.0.0.0", () => {
   log(`cloud router listening on http://0.0.0.0:${config.routerPort}`);
 });

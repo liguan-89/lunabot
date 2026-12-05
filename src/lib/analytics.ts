@@ -158,13 +158,18 @@ function sendAppActive() {
 }
 
 function watchActiveDays() {
-  if (!globalThis.document) return;
+  if (!globalThis.document) return () => {};
   sendAppActive();
   document.addEventListener("visibilitychange", sendAppActive);
   window.addEventListener("focus", sendAppActive);
-  setInterval(() => {
+  const interval = setInterval(() => {
     if (document.hasFocus()) sendAppActive();
   }, ACTIVE_CHECK_MS);
+  return () => {
+    document.removeEventListener("visibilitychange", sendAppActive);
+    window.removeEventListener("focus", sendAppActive);
+    clearInterval(interval);
+  };
 }
 
 // Security: posthog-js 1.415 adds the page's address to every event and person update: URL, host, path, referrer and

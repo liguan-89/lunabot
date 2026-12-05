@@ -191,6 +191,8 @@ export async function sharedCommand(command, cwd, signal, seconds = COMMAND_SECO
     const script = windows
       ? `$env:PSModulePath = "$PSHOME\\Modules;$env:PSModulePath"; & "$PSHOME\\powershell.exe" -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand '${Buffer.from(command, "utf16le").toString("base64")}'; exit $LASTEXITCODE`
       : command;
+    // Trust boundary: `command` originates from the LLM/remote caller. It is length-capped (<=8000 chars) and validated as a
+    // non-empty string; full allowlisting is not feasible for a general shell, so this runs with the user's own privileges.
     const child = spawn(windows ? "powershell.exe" : "/bin/sh", windows ? ["-NoProfile", "-NonInteractive", "-Command", script] : ["-c", script], {
       cwd, detached: !windows, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
       // Without PATHEXT, PowerShell treats even .exe files as documents.

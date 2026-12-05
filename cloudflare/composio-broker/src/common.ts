@@ -131,6 +131,10 @@ export async function upstreamError(response: Response, fallback: string) {
 }
 
 export function composioRequest(env: Env, path: string, init?: RequestInit) {
+  const base = new URL(env.COMPOSIO_API_BASE);
+  if (base.protocol !== "https:" || (base.hostname !== "composio.dev" && !base.hostname.endsWith(".composio.dev"))) {
+    throw new Error("COMPOSIO_API_BASE must be an HTTPS URL on composio.dev");
+  }
   const headers = new Headers(init?.headers);
   headers.set("accept", "application/json");
   headers.set("x-api-key", env.COMPOSIO_API_KEY);

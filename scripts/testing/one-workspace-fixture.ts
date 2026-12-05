@@ -52,7 +52,7 @@ export const ACCOUNT_ID = "acct-fixture";
 const PROXIED = ["/api", "/.well-known/lunabot/environment"];
 
 type Cdp = Awaited<ReturnType<typeof connectCdp>>;
-type Handler = (params: any, sessionId?: string) => void;
+type Handler = (params: unknown, sessionId?: string) => void;
 
 async function connectCdp(url: string) {
   const socket = new WebSocket(url);

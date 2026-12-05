@@ -64,7 +64,7 @@ export function providerIconError(icon: ProviderIcon): string | null {
     return (PROVIDER_ICON_PRESETS as readonly string[]).includes(icon.preset)
       ? null : "Choose a supported provider icon.";
   }
-  const match = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(icon.dataUrl);
+  const match = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.exec(icon.dataUrl);
   if (!match) return "Upload a PNG, JPEG, or WebP image.";
   const byteLength = decodedBase64Bytes(match[2]);
   if (byteLength > PROVIDER_ICON_MAX_BYTES) {

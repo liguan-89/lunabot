@@ -271,7 +271,7 @@ export function createControlServer(options: ControlOptions): Server {
       readSmallJson(req).then(
         (body) => (setRoutes(body) ? json(res, 200, companionState(options)) : json(res, 400, { error: "routes must name wifi and tailscale as booleans" })),
         (error: Error) => json(res, 400, { error: error.message }),
-      );
+      ).catch(() => json(res, 500, { error: "could not read the request" }));
       return;
     }
     if (method === "POST" && path === "/pairing") {
@@ -288,7 +288,7 @@ export function createControlServer(options: ControlOptions): Server {
       readSmallJson(req).then(
         (body) => (setRelay(body) ? json(res, 200, companionState(options)) : json(res, 400, { error: "invalid relay configuration" })),
         (error: Error) => json(res, 400, { error: error.message }),
-      );
+      ).catch(() => json(res, 500, { error: "could not read the request" }));
       return;
     }
     if (method === "POST" && path === "/pairing/renew") {
@@ -313,7 +313,7 @@ export function createControlServer(options: ControlOptions): Server {
           }
         },
         (error: Error) => json(res, 400, { error: error.message }),
-      );
+      ).catch(() => json(res, 500, { error: "could not read the request" }));
       return;
     }
     const cloudDesktop = path.match(/^\/devices\/([\w-]+)\/cloud-desktop$/);
@@ -369,7 +369,7 @@ export function createControlServer(options: ControlOptions): Server {
           return json(res, 200, companionState(options));
         },
         (error: Error) => json(res, 400, { error: error.message }),
-      );
+      ).catch(() => json(res, 500, { error: "could not read the request" }));
       return;
     }
     const revoke = path.match(/^\/devices\/([\w-]+)$/);

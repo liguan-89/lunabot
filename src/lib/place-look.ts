@@ -5,6 +5,7 @@ import { cloudColor } from "@/lib/cloud-look";
 
 let current: PlaceLook | null = null;
 let started = false;
+let focusRegistered = false;
 const listeners = new Set<(look: PlaceLook | null) => void>();
 
 function bridge() {
@@ -28,7 +29,10 @@ function start() {
   if (started) return;
   started = true;
   bridge()?.onChanged?.(() => void refreshPlaceLook());
-  window.addEventListener("focus", () => void refreshPlaceLook());
+  if (!focusRegistered) {
+    focusRegistered = true;
+    window.addEventListener("focus", () => void refreshPlaceLook());
+  }
   void refreshPlaceLook();
 }
 

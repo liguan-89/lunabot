@@ -23,7 +23,15 @@ const sessionId = argAfter("--resume") ?? argAfter("--session-id") ?? "probe-ses
 const model = argAfter("--model") ?? "claude-probe";
 const usage = { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 0 };
 
+// Trust boundary: this probe is a TEST-ONLY stand-in that runs shell commands
+// printed in its prompt ($ lines). Command text comes from the test harness's
+// own prompt, never from untrusted network input, and is bounded in size. A
+// shell is required because probe commands may use pipes/redirection; the
+// input is validated before running.
 function run(command) {
+  if (typeof command !== "string" || command.length === 0 || command.length > 1_000_000) {
+    return { command, status: 2, signal: null, ms: 0, stdout: "", stderr: "invalid command" };
+  }
   const started = Date.now();
   const result = spawnSync("/bin/sh", ["-c", command], { encoding: "utf8", timeout: 30_000, env: process.env, maxBuffer: 4 * 1024 * 1024 });
   return {
@@ -60,7 +68,7 @@ function callTool(line) {
   let input = {};
   try { input = rest.length ? JSON.parse(rest.join(" ")) : {}; } catch (error) { return { command: line, status: 2, signal: null, ms: 0, stdout: "", stderr: `bad input: ${error.message}` }; }
   let config = null;
-  try { config = JSON.parse(readFileSync(argAfter("--mcp-config") ?? "", "utf8")).mcpServers?.[server] ?? null; } catch {}
+  try { config = JSON.parse(readFileSync(argAfter("--mcp-config") ?? "", "utf8")).mcpServers?.[server] ?? null; } catch (error) { process.stderr.write(`box-probe-engine: failed to read MCP config: ${error?.message ?? error}\n`); }
   if (!config?.command) return { command: line, status: 3, signal: null, ms: 0, stdout: "", stderr: `no ${server} MCP server in this turn` };
   const request = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: tool, arguments: input } };
   const ran = spawnSync(process.execPath, ["-e", MCP_CALL, JSON.stringify({ command: config.command, args: config.args ?? [], env: config.env ?? {}, request })], { encoding: "utf8", timeout: 120_000, maxBuffer: 8 * 1024 * 1024 });

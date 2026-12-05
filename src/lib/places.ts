@@ -9,6 +9,7 @@ import { t } from "@/lib/i18n";
 const NONE: RailState = { places: [], add: { cloud: false, link: false, address: false } };
 let current: RailState = NONE;
 let started = false;
+let focusRegistered = false;
 const listeners = new Set<(state: RailState) => void>();
 
 function bridge() {
@@ -30,7 +31,10 @@ function start() {
   if (started) return;
   started = true;
   bridge()?.onChanged?.(() => void refreshPlaces());
-  window.addEventListener("focus", () => void refreshPlaces());
+  if (!focusRegistered) {
+    focusRegistered = true;
+    window.addEventListener("focus", () => void refreshPlaces());
+  }
   void refreshPlaces();
 }
 

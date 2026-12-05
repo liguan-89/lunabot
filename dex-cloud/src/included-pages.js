@@ -1,5 +1,5 @@
 import { createReadStream } from "node:fs";
-import { mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, normalize, sep } from "node:path";
 
 import { randomBytesB64u, sha256Hex } from "./crypto.js";
@@ -162,10 +162,14 @@ export async function handlePageIo(ctx) {
   const bytes = files.reduce((sum, file) => sum + file.data.length, 0);
   if (bytes > LIMITS.bytes) throw new HttpError(413, "page_too_large");
   rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const realDir = realpathSync(dir);
   for (const file of files) {
     const target = normalize(join(dir, file.path));
     if (!target.startsWith(dir + sep)) throw new HttpError(400, "invalid_upload");
     mkdirSync(dirname(target), { recursive: true });
+    const realParent = realpathSync(dirname(target));
+    if (realParent !== realDir && !realParent.startsWith(realDir + sep)) throw new HttpError(400, "invalid_upload");
     writeFileSync(target, file.data);
   }
   ctx.store.updatePage(pageId, { title, bytes, files: files.length });

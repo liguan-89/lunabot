@@ -160,6 +160,7 @@ export class Session {
           this.throttleTimers.delete(timer);
           this.resume(dir, THROTTLE);
         }, waitMs);
+        timer.unref?.();
         this.throttleTimers.add(timer);
       }
     }

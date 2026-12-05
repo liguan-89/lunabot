@@ -1,5 +1,16 @@
 import { readFileSync } from "node:fs";
+import { resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
+
+const SECRET_FILE_BASES = ["/data", "/opt/dex-cloud"];
+
+function resolveSecretPath(rawPath) {
+  const resolved = resolvePath(String(rawPath ?? "").trim());
+  if (!SECRET_FILE_BASES.some((base) => resolved === base || resolved.startsWith(`${base}/`))) {
+    throw new Error(`secret file must be under one of: ${SECRET_FILE_BASES.join(", ")}`);
+  }
+  return resolved;
+}
 
 const trim = (value) => String(value ?? "").trim();
 
@@ -16,7 +27,8 @@ const list = (value) =>
 
 const secretValue = (value, readFile = (path) => readFileSync(path, "utf8")) => {
   const text = trim(value);
-  return text.startsWith("file:") ? readFile(text.slice(5)) : text;
+  if (!text.startsWith("file:")) return text;
+  return trim(readFile(resolveSecretPath(text.slice(5))));
 };
 
 const origin = (value, fallback) => {
@@ -53,7 +65,7 @@ export function loadConfig(env = process.env) {
     dbPath: trim(env.LUNABOT_CLOUD_DB) || "/data/dex-cloud.db",
     trustProxy: bool(env.LUNABOT_CLOUD_TRUST_PROXY, true),
     devCodes: bool(env.LUNABOT_CLOUD_DEV_CODES, false),
-    signupOpen: bool(env.LUNABOT_CLOUD_SIGNUP_OPEN, true),
+    signupOpen: bool(env.LUNABOT_CLOUD_SIGNUP_OPEN, false),
     sessionDays: int(env.LUNABOT_CLOUD_SESSION_DAYS, 30, { min: 1, max: 365 }),
     otpTtlSeconds: int(env.LUNABOT_CLOUD_OTP_TTL_SECONDS, 600, { min: 60, max: 3600 }),
     otpResendSeconds: int(env.LUNABOT_CLOUD_OTP_RESEND_SECONDS, 30, { min: 5, max: 600 }),
@@ -70,7 +82,7 @@ export function loadConfig(env = process.env) {
     stalePhoneDays: int(env.LUNABOT_CLOUD_STALE_PHONE_DAYS, 7, { min: 0, max: 365 }),
     planMode: trim(env.LUNABOT_CLOUD_PLAN_MODE) || "pro",
     adminEmails: list(env.LUNABOT_CLOUD_ADMIN_EMAILS).map((email) => email.toLowerCase()),
-    latestVersion: trim(env.LUNABOT_CLOUD_LATEST_VERSION) || "2.0.0",
+    latestVersion: trim(env.LUNABOT_CLOUD_LATEST_VERSION) || "2.1.17",
     apkPath: trim(env.LUNABOT_CLOUD_APK_PATH) || "/data/downloads/lunabot.apk",
     updatePath: trim(env.LUNABOT_CLOUD_UPDATE_PATH) || "/data/downloads/update.json",
     landingPath: trim(env.LUNABOT_CLOUD_LANDING_PATH) || "/data/downloads/landing.html",
@@ -81,6 +93,7 @@ export function loadConfig(env = process.env) {
     /** Files behind published bot pages, one directory per page id, served publicly under `/p/`. */
     pagesDir: trim(env.LUNABOT_CLOUD_PAGES_DIR) || "/data/pages",
     dockerSocket: trim(env.LUNABOT_CLOUD_DOCKER_SOCKET) || "/var/run/docker.sock",
+    // Default image name baked into the dex-cloud control plane; override via env for a custom registry tag.
     cloudImage: trim(env.LUNABOT_CLOUD_CLOUD_IMAGE) || "lunabot-cloud-home:local",
     cloudNetwork: trim(env.LUNABOT_CLOUD_CLOUD_NETWORK) || "dexcloud",
     cloudHostSuffix: trim(env.LUNABOT_CLOUD_CLOUD_HOST_SUFFIX) || "cloud.dexai.vip",
@@ -131,7 +144,7 @@ export function desktopPoolConfigured(config) {
 export function loadRelaySeed(config, readFile = (path) => readFileSync(path, "utf8")) {
   if (!config.relaySeed) throw new Error("LUNABOT_CLOUD_RELAY_TOKEN_SEED is required");
   const seed = config.relaySeed.startsWith("file:")
-    ? trim(readFile(config.relaySeed.slice(5)))
+    ? trim(readFile(resolveSecretPath(config.relaySeed.slice(5))))
     : config.relaySeed;
   if (!/^[A-Za-z0-9_-]{43}$/.test(seed)) {
     throw new Error("LUNABOT_CLOUD_RELAY_TOKEN_SEED must be a base64url 32-byte Ed25519 seed");

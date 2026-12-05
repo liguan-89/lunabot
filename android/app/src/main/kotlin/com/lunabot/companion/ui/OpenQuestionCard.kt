@@ -60,7 +60,7 @@ internal fun OpenQuestionCard(chat: Chat, message: Message, haptics: Haptics) {
         haptics.play(TactileAction.CHOOSE_APPROVAL)
         answering = true
         scope.launch {
-            session.answerOpenQuestion(botChat!!, message.id, text)
+            botChat?.let { session.answerOpenQuestion(it, message.id, text) } // botChat non-null when interactive
             answering = false
         }
     }

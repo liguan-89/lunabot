@@ -120,7 +120,7 @@ object PhoneUiHelperMain {
                 runCatching { service.releaseAll() }
                 exitProcess(0)
             }
-            val am = Class.forName("android.app.ActivityManager").getMethod("getService").invoke(null)!!
+            val am = Class.forName("android.app.ActivityManager").getMethod("getService").invoke(null)!! // reflection returns the service; non-null on supported API levels
             val token = Binder()
             val holder = try {
                 am.javaClass.getMethod(

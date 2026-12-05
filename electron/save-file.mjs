@@ -120,6 +120,8 @@ function localTarget(rawPath, pathApi) {
   if (typeof rawPath !== "string" || rawPath.includes("\0") || /^[a-z][a-z\d+.-]+:/i.test(rawPath) || !local(rawPath)) {
     return null;
   }
+  // Reject traversal segments explicitly, even though normalize would collapse them.
+  if (rawPath.split(/[\\/]/).some((part) => part === "..")) return null;
   const target = pathApi.normalize(rawPath);
   return local(target) ? target : null;
 }

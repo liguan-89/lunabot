@@ -245,7 +245,7 @@ export function createComputerSharing({ file, fetch: fetchImpl, environments, lo
     paused = parsed?.automatic ? parsed.automatic.paused === true : Object.values(records).some(saidNo);
     if (typeof parsed?.automatic?.terminalAccount === "string") terminalAccount = parsed.automatic.terminalAccount;
     else if (!parsed?.automatic) terminalAccount = terminalLentBeforeAutomatic(records);
-  } catch {}
+  } catch (error) { console.warn("computer-sharing: state read failed", error?.message ?? error); }
   const running = new Map();
   const grantVersions = new Map();
   const changeGrant = id => { const version = (grantVersions.get(id) ?? 0) + 1; grantVersions.set(id, version); return version; };
@@ -257,7 +257,7 @@ export function createComputerSharing({ file, fetch: fetchImpl, environments, lo
   let closed = false;
   let maintainerOff = false;
   let executing = null;
-  const changed = () => { if (!closed) try { onChange(summary()); } catch {} };
+  const changed = () => { if (!closed) try { onChange(summary()); } catch (error) { console.warn("computer-sharing: onChange failed", error?.message ?? error); } };
   const summary = () => {
     const browsing = [...inUse.keys()].find(id => linked.has(id));
     const lent = paused ? [] : environments().filter(env => (records[env.id]?.cloud || records[env.id]?.own) && records[env.id]?.enabled === true);

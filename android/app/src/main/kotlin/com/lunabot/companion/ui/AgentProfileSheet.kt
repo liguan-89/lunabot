@@ -1993,6 +1993,7 @@ private val ProfileFormSaver = listSaver<ProfileForm, Any>(
  * re-encoded here. The ids are this app's own constants, so the resource type
  * is known even though the annotation cannot say so.
  */
+// ResourceType: openRawResource is used on drawable PNGs (not res/raw) because the preset library ships real files; ids are this app's own constants, so the resource type is known. See doc comment above.
 @SuppressLint("ResourceType")
 private fun presetPngBytes(context: Context, preset: PresetAvatar): ByteArray =
     context.resources.openRawResource(preset.res).use { it.readBytes() }

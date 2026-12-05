@@ -162,12 +162,12 @@ android {
         create("dist") {
             initWith(getByName("debug"))
             isDebuggable = false
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug").also {
-                logger.warn(
-                    ":app:assembleDist has no release signing material and falls back to the debug key. " +
-                        "Do not publish this APK: it cannot upgrade an installed release-signed app.",
+            signingConfig = signingConfigs.findByName("release")
+                ?: error(
+                    ":app:assembleDist requires release signing material (keystore.properties or " +
+                        "LUNABOT_KEYSTORE_FILE/PASSWORD/ALIAS). Refusing to fall back to the debug key, " +
+                        "which cannot upgrade an installed release-signed app.",
                 )
-            }
             // The shipped update build wears the same R8 keeps as release: one
             // ABI and shrinking keep the download small. The keeps live in
             // proguard-rules.pro; a minified build is exercised by a real

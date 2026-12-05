@@ -1550,7 +1550,7 @@ object BotProfilePatchSerializer : KSerializer<BotProfilePatch> {
         val avatarUrl = when (val element = value["avatarUrl"]) {
             null -> null
             JsonNull -> BotProfilePatch.AvatarURL.Clear
-            else -> BotProfilePatch.AvatarURL.Set(string("avatarUrl")!!)
+            else -> BotProfilePatch.AvatarURL.Set(string("avatarUrl")!!) // non-null: else branch excludes null/JsonNull
         }
         val crop = string("avatarCrop")?.let { raw ->
             AvatarCrop.entries.firstOrNull { it.name.lowercase() == raw }

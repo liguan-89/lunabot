@@ -118,7 +118,9 @@ function executedSlugs(input: string | undefined): string[] {
   try {
     const slugs = connectorCallsIn(MULTI_EXECUTE, JSON.parse(input)).map((call) => call.slug);
     if (!slugs.includes("COMPOSIO_PROXY_EXECUTE")) return slugs;
-  } catch {}
+  } catch {
+    // Multi-execute input may not be JSON; fall back to regex slug extraction below.
+  }
   return [...input.matchAll(SLUG_IN_PREVIEW)].map((match) => match[1]!);
 }
 

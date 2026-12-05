@@ -181,7 +181,7 @@ class E2eSession(
         }
 
         val frame = try {
-            mux?.let { Yamux.decode(keys!!.receive.open(bytes)) }
+            mux?.let { keys?.let { Yamux.decode(it.receive.open(bytes)) } } // keys non-null once mux is ready; guard anyway
         } catch (error: NoiseException) {
             fail(error.reason)
             return

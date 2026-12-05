@@ -313,7 +313,7 @@ const action: Reader = (raw, path) => {
     const json = JSON.stringify(raw.payload);
     if (json === undefined) return fail(`${path}.payload`, "must be JSON");
     if (json.length > WIDGET_LIMITS.actionPayloadBytes) return fail(`${path}.payload`, `must be at most ${WIDGET_LIMITS.actionPayloadBytes} characters of JSON`);
-    out.payload = JSON.parse(json) as JsonValue;
+    try { out.payload = JSON.parse(json) as JsonValue; } catch { return fail(`${path}.payload`, "must be valid JSON"); }
   }
   if (out.type === "open_url" && !isWebUrl(isRecord(out.payload) ? out.payload.url : undefined, ["http:", "https:"])) {
     return fail(`${path}.payload.url`, "open_url needs an http or https url");

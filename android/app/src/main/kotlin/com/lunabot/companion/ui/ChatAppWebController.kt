@@ -49,6 +49,7 @@ interface ChatAppBridgeDelegate {
 }
 
 /** One row's WebView host. It owns the only object the page can reach and every reply into it. */
+// SetJavaScriptEnabled: the app-frame WebView must run the page's JS; ClickableViewAccessibility: the WebView is the scroll host and accessibility is provided by the page, not the view. Suppressions are scoped to this class.
 @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 class ChatAppWebController(
     private val context: Context,

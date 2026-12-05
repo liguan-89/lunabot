@@ -135,7 +135,9 @@ async function smtpSend({ smtp, from, to, subject, text }) {
       text,
       "",
     ].join("\r\n").replace(/^\./gm, "..");
-    socket.write(`${body}\r\n.\r\n`);
+    await new Promise((resolve, reject) => {
+      socket.write(`${body}\r\n.\r\n`, (error) => (error ? reject(error) : resolve()));
+    });
     const accepted = await connection.read();
     if (!accepted.startsWith("250 ")) throw new Error(`SMTP did not accept the message: ${accepted.slice(0, 120)}`);
     await connection.command("QUIT", [221]).catch(() => {});

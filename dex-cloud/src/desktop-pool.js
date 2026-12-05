@@ -50,7 +50,8 @@ export function createDesktopPool(config, { run = execFileAsync } = {}) {
     ]);
     let parsed = null;
     try { parsed = JSON.parse(output.trim()); } catch {}
-    if (!parsed || typeof parsed.user !== "string" && args[0] !== "release") throw new Error("desktop host helper returned an invalid answer");
+    if (!parsed || typeof parsed !== "object") throw new Error("desktop host helper returned an invalid answer");
+    if (args[0] !== "release" && typeof parsed.user !== "string") throw new Error("desktop host helper returned an invalid answer");
     return parsed;
   }
 

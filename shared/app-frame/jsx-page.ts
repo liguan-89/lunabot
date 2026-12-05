@@ -208,6 +208,11 @@ export const JSX_RUNTIME_SOURCE = `(function (env) {
       };
       var module = { exports: {} };
       try {
+        // Trust boundary: ready.code is transpiled from a bot-authored page
+        // (Sucrase output of env.source) and runs only inside this page's
+        // sandboxed frame; it may reach only the allow-listed modules in
+        // MODULES via require(). Guard against oversized payloads before eval.
+        if (ready.code !== null && ready.code.length > 1_000_000) throw fail("run", "The page's code is too large to run.");
         if (ready.code === null) env.page(require, module, module.exports);
         else new Function("require", "module", "exports", ready.code)(require, module, module.exports);
       } catch (error) {

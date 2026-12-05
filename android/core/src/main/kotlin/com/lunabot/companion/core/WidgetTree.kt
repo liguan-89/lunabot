@@ -176,9 +176,9 @@ fun widgetActions(root: WidgetNode): List<WidgetActionEntry> {
                 WidgetActionEntry(
                     ref = node.id,
                     label = firstText(node),
-                    action = node.action("onClickAction")!!,
+                    action = node.action("onClickAction")!!, // non-null: guarded by the `!= null` check above
                     tone = null,
-                    client = node.action("onClickAction")!!.isClient,
+                    client = node.action("onClickAction")!!.isClient, // non-null: guarded by the `!= null` check above
                     kind = "item",
                 ),
                 "",

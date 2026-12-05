@@ -81,6 +81,8 @@ export interface RelayConfig {
   tokenKeys: ReadonlyMap<string, KeyObject>;
   /** /metrics answers only with this bearer; without one /metrics is off. */
   metricsToken: string | undefined;
+  /** When true, X-Forwarded-For from a trusted proxy is used for client keys. */
+  trustProxy: boolean;
   limits: Limits;
 }
 
@@ -98,6 +100,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): RelayConfig {
     throw new Error(`RELAY_METRICS_TOKEN must be at least ${MIN_METRICS_TOKEN} characters`);
   }
   const port = Number(env.RELAY_PORT ?? 8080);
-  if (!Number.isInteger(port) || port < 0 || port > 65_535) throw new Error("RELAY_PORT must be a port number");
-  return { node, host: env.RELAY_HOST ?? "127.0.0.1", port, tokenKeys, metricsToken, limits: { ...DEFAULT_LIMITS } };
+  if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error("RELAY_PORT must be a port number");
+  const trustProxy = /^(?:1|true|yes|on)$/i.test(env.RELAY_TRUST_PROXY ?? "");
+  return { node, host: env.RELAY_HOST ?? "127.0.0.1", port, tokenKeys, metricsToken, trustProxy, limits: { ...DEFAULT_LIMITS } };
 }

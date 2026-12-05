@@ -167,6 +167,7 @@ export async function startTestRelay(limits: Partial<Limits> = {}, options: { wa
     port: 0,
     tokenKeys: parseTokenKeys(keysJson(key)),
     metricsToken: "m".repeat(40),
+    trustProxy: false,
     limits: { ...DEFAULT_LIMITS, ...limits },
   };
   const relay = await startRelay(config, { log: (event) => logs.push(event), wallSeconds: options.wallSeconds });

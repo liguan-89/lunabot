@@ -62,6 +62,8 @@ export function createProvisioner({ config, store, docker, desktopPool = null, g
   }
 
   async function environment(cloud) {
+    // Values below are injected as container env; treat them as sensitive
+    // (daemon access only) and never log them.
     const env = [
       "LUNABOT_CLOUD_ROLE=home",
       `LUNABOT_CLOUD_MACHINE_ID=${cloud.machine_id}`,
@@ -83,6 +85,7 @@ export function createProvisioner({ config, store, docker, desktopPool = null, g
       `LUNABOT_CLOUD_DESKTOP_SSH_HOST=${desktop.host}`,
       `LUNABOT_CLOUD_DESKTOP_SSH_PORT=${desktop.port}`,
       `LUNABOT_CLOUD_DESKTOP_SSH_USER=${desktop.user}`,
+      // Sensitive: private key for desktop access; never log.
       `LUNABOT_CLOUD_DESKTOP_SSH_PRIVATE_KEY=${key.privateKey}`,
       `LUNABOT_CLOUD_DESKTOP_SSH_KNOWN_HOSTS=${knownHost} ${config.desktop.hostPublicKey}`,
     ];

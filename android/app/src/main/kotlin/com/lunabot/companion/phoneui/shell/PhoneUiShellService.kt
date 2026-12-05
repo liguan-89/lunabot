@@ -72,7 +72,7 @@ class PhoneUiShellService(
             .apply { isAccessible = true }.newInstance(context) as DisplayManager
 
     private val taskManager: Any by lazy {
-        Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null)!!
+        Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null)!! // reflection returns the service; non-null on supported API levels
     }
 
     /** Launch occupancy check and launch cannot interleave with another launch. */

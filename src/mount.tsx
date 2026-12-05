@@ -29,7 +29,7 @@ if (window.ogb?.desktopMount) {
         </PageBoundary>
       </StrictMode>,
     );
-  });
+  }).catch((error) => console.error(error));
 } else {
   location.replace(`/${location.search}${location.hash}`);
 }

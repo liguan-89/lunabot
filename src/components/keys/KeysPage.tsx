@@ -15,6 +15,7 @@ import { PresenceCard } from "./PresenceCard";
 
 const CARD = "rounded-xl bg-card in-data-[settings-look=simple]:rounded-[12px] in-data-[settings-look=simple]:border-[0.5px] in-data-[settings-look=simple]:border-(--settings-edge) in-data-[settings-look=simple]:bg-menu";
 const HIGHLIGHT_MS = 1600;
+let pendingHighlight: number | null = null;
 
 const PANELS: Partial<Record<KeyId, () => ReactNode>> = {
   vps: () => <VpsConnection />,
@@ -113,7 +114,8 @@ function landOn(page: HTMLElement | null, request: KeyFocusRequest, section: Key
   if (!request.row) return true;
   row.querySelector<HTMLElement>("[data-key-input], [data-key-replace], [data-key-own], [data-key-open], input, button")?.focus({ preventScroll: true });
   row.setAttribute("data-key-highlight", "");
-  window.setTimeout(() => row.removeAttribute("data-key-highlight"), HIGHLIGHT_MS);
+  if (pendingHighlight !== null) window.clearTimeout(pendingHighlight);
+  pendingHighlight = window.setTimeout(() => { row.removeAttribute("data-key-highlight"); pendingHighlight = null; }, HIGHLIGHT_MS);
   return true;
 }
 
@@ -142,6 +144,10 @@ export function KeysPage() {
     frame = window.requestAnimationFrame(attempt);
     return () => window.cancelAnimationFrame(frame);
   }, [focus]);
+
+  useEffect(() => () => {
+    if (pendingHighlight !== null) { window.clearTimeout(pendingHighlight); pendingHighlight = null; }
+  }, []);
 
   // With an own provider chosen, Live calls do not use the OpenAI key that row points at.
   const ownLive = state.config?.live?.provider !== undefined && state.config.live.provider !== "openai";

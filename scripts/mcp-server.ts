@@ -68,7 +68,7 @@ export class LunaBotApiError extends Error {
   }
 }
 
-async function fetchJson(url: string, options: RequestInit = {}): Promise<any> {
+async function fetchJson(url: string, options: RequestInit = {}): Promise<unknown> {
   const timeout = AbortSignal.timeout(requestTimeoutMs());
   const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
   const headers = requestHeaders(options);
@@ -96,7 +96,7 @@ export async function probeBaseUrls(candidates: string[]): Promise<string> {
     try {
       const health = await fetchJson(`${candidate}/api/health`, {
         signal: AbortSignal.timeout(Math.min(requestTimeoutMs(), 2_000)),
-      });
+      }) as { app?: unknown } | null;
       if (health?.app !== "lunabot" && health?.app !== "dexbot" && health?.app !== "openmausbot") {
         failures.push(`${candidate} answered, but it was not Luna Bot`);
         continue;
@@ -118,7 +118,7 @@ export async function resolveBaseUrl(): Promise<string> {
   return discoveredBaseUrl;
 }
 
-export async function request(path: string, options: RequestInit = {}, baseUrl?: string) {
+export async function request(path: string, options: RequestInit = {}, baseUrl?: string): Promise<any> {
   const target = baseUrl ? validateBaseUrl(baseUrl) : await resolveBaseUrl();
   return fetchJson(`${target}${path}`, options);
 }
@@ -1214,7 +1214,7 @@ export async function processMcpMessage(
   const trimmed = raw.trim();
   if (!trimmed) return null;
 
-  let message: any;
+  let message: unknown;
   try {
     message = JSON.parse(trimmed);
   } catch {
@@ -1224,19 +1224,21 @@ export async function processMcpMessage(
   if (!message || typeof message !== "object" || Array.isArray(message)) {
     return formatResponse(null, undefined, { code: -32600, message: "Invalid Request" });
   }
+  const record = message as Record<string, unknown>;
 
-  if (message.jsonrpc !== "2.0") {
+  if (record.jsonrpc !== "2.0") {
     return formatResponse(null, undefined, { code: -32600, message: "Invalid Request: missing or invalid jsonrpc version" });
   }
 
-  const hasId = "id" in message && message.id !== undefined;
-  if (hasId && (typeof message.id !== "string" && typeof message.id !== "number" || (typeof message.id === "number" && !Number.isFinite(message.id)))) {
+  const hasId = "id" in record && record.id !== undefined;
+  if (hasId && (typeof record.id !== "string" && typeof record.id !== "number" || (typeof record.id === "number" && !Number.isFinite(record.id)))) {
     return formatResponse(null, undefined, { code: -32600, message: "Invalid Request: id must be a string or number" });
   }
 
   const isNotification = !hasId;
-  const id = isNotification ? null : message.id;
-  const { method, params } = message;
+  const id = (isNotification ? null : record.id) as string | number | null;
+  const method = record.method;
+  const params = record.params;
 
   if (typeof method !== "string") {
     if (isNotification) return null;

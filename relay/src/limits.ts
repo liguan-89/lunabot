@@ -8,8 +8,9 @@ const TRUSTED_PROXY = new Set(["127.0.0.1", "::ffff:127.0.0.1"]);
  * not an address. The last entry is the one the proxy itself appended, so earlier entries a client wrote are ignored.
  * Anyone but the proxy is counted by its own address and its X-Forwarded-For is ignored.
  */
-export function clientKey(remoteAddress: string | undefined, forwardedFor: string | string[] | undefined): string | undefined {
+export function clientKey(remoteAddress: string | undefined, forwardedFor: string | string[] | undefined, trustProxy: boolean = true): string | undefined {
   if (!remoteAddress) return undefined;
+  if (!trustProxy) return addressKey(remoteAddress);
   if (!TRUSTED_PROXY.has(remoteAddress)) return addressKey(remoteAddress);
   const header = Array.isArray(forwardedFor) ? forwardedFor.join(",") : forwardedFor;
   if (header === undefined) return addressKey(remoteAddress);

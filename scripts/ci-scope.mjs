@@ -472,7 +472,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   let vitestOs = lane === "main" ? WINDOWS_OS : ALL_OS;
   if (lane === "pr") {
     try {
-      const { pull_request: pr } = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"));
+      let event;
+        try { event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8")); } catch (error) { throw new Error(`Invalid pull request event JSON: ${error?.message ?? error}`); }
+        const { pull_request: pr } = event ?? {};
       const base = pr?.base?.sha;
       const head = pr?.head?.sha;
       if (![base, head].every((sha) => typeof sha === "string" && SHA.test(sha))) {
@@ -499,7 +501,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     // A push to main is scoped by its own commits; the release gate counts only
     // a run of every platform's shards as tested.
     try {
-      const { before, after } = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"));
+      let pushEvent;
+      try { pushEvent = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8")); } catch (error) { throw new Error(`Invalid push event JSON: ${error?.message ?? error}`); }
+      const { before, after } = pushEvent ?? {};
       if (![before, after].every((sha) => typeof sha === "string" && SHA.test(sha)) || /^0+$/.test(before)) {
         throw new Error("Missing or invalid push commit SHAs");
       }

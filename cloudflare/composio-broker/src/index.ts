@@ -430,6 +430,9 @@ async function proxyMcp(request: Request, installation: InstallationRow, env: En
   let session = reused ?? await verifySession(installation, env, ctx);
   const incomingMcpSession = request.headers.get("mcp-session-id");
   const forward = (target: ComposioSession) => {
+    // parseSession already constrained this to composio.dev over HTTPS; re-check
+    // before handing the installation's body and headers to the network.
+    if (!/^https:\/\/([a-z0-9-]+\.)?composio\.dev\//.test(target.url)) throw new Error("untrusted MCP URL");
     const upstreamHeaders = new Headers(target.headers);
     upstreamHeaders.set("x-api-key", env.COMPOSIO_API_KEY);
     upstreamHeaders.set("content-type", request.headers.get("content-type") ?? "application/json");

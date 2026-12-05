@@ -20,6 +20,7 @@ const stop = () => {
   relay
     .drain()
     .then(() => relay.close())
+    .catch((error) => process.stderr.write(`relay drain failed: ${(error as Error)?.message ?? String(error)}\n`))
     .finally(() => {
       log({ ev: "stop" });
       process.exit(0);

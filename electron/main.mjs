@@ -812,7 +812,7 @@ function ensureCloudAccount() {
   cloudAccount = createCloudAccountClient({
     store: cloudAccountStore(),
     platform: process.platform, deviceName: os.hostname().slice(0, 100) || "My computer", appVersion: app.getVersion(), origin: cloudTarget(process.env).origin,
-    openBrowser: url => shell.openExternal(url), awaitingWake: () => cloudPower.awaiting(), warn: slog,
+    openBrowser: url => { try { const u = new URL(url); if (u.protocol !== "http:" && u.protocol !== "https:") return; } catch { return; } return shell.openExternal(url); }, awaitingWake: () => cloudPower.awaiting(), warn: slog,
     onState: state => {
       cloudSync.accountChanged(state.account?.id ?? null); rememberCloudHome(state);
       rememberedHome = rememberedCloudHome(rememberedHome, state);
@@ -911,7 +911,7 @@ function ensureManagedDesktop() {
     migrateIdentity: identity => managedDesktopRelay.sendIdentity(serverProc, identity),
     library: orgLibrary,
     appVersion: app.getVersion(),
-    openBrowser: url => shell.openExternal(url),
+    openBrowser: url => { try { const u = new URL(url); if (u.protocol !== "http:" && u.protocol !== "https:") return; } catch { return; } return shell.openExternal(url); },
     onState: state => {
       if (state.status === "license-expired") companyBackupController?.abort();
       const lost = ["signed-out", "reauth-required"].includes(state.status), withoutStorage = state.status === "connected" && !state.cloudBackups;

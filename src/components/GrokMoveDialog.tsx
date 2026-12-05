@@ -210,11 +210,11 @@ export function GrokMoveDialog({ onClose, inline = false }: { onClose: () => voi
     }
   }, []);
   useEffect(() => {
-    if (local) void grokConnector("GET").then(takeConnector, () => {});
+    if (local) void grokConnector("GET").then(takeConnector).catch((error) => console.debug("grokConnector", error));
   }, [local, takeConnector]);
   useEffect(() => {
     if (!connector.connectorUrl || !onStart) return;
-    const timer = setInterval(() => void grokConnector("GET", lastSeq.current).then(takeConnector, () => {}), POLL_MS);
+    const timer = setInterval(() => void grokConnector("GET", lastSeq.current).then(takeConnector).catch((error) => console.debug("grokConnector", error)), POLL_MS);
     return () => clearInterval(timer);
   }, [connector.connectorUrl, onStart, takeConnector]);
   const connect = async () => {
@@ -270,7 +270,7 @@ export function GrokMoveDialog({ onClose, inline = false }: { onClose: () => voi
     track("team_imported", { members: preview.plans.length, source: "grok", mode: "add", format: "package" });
     if (viaLink.current && done.bots.length > 0 && done.failed.length === 0) {
       // Best effort: a link left behind stops working on its own within the hour.
-      void grokConnector("DELETE").then(takeConnector, () => {});
+      void grokConnector("DELETE").then(takeConnector).catch((error) => console.debug("grokConnector", error));
     }
     setReport(done);
     setPreview(null);

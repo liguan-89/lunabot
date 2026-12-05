@@ -34,6 +34,7 @@ export function createRouter({ config, store, log = console.log }) {
       if (!planActive(store.accountById(cloud.account_id))) return refuse(402, "Payment Required");
       routed = true;
       const upstream = connect(8080, `dexcloud-${cloud.id}`);
+      upstream.setTimeout(5_000, () => upstream.destroy(new Error("upstream connect timed out")));
       upstream.on("connect", () => {
         upstream.write(buffer);
         socket.pipe(upstream);
