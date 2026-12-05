@@ -12,7 +12,7 @@ import { useAdvancedMode } from "@/lib/interface-mode";
 import { remarkMentions, sameMentionPerson, type MentionPeer, type MentionPerson } from "@/lib/mentions";
 import { createMarkdownRenderCache } from "@/lib/markdown-render-cache";
 
-import { parseFenceInfo } from "../lib/code-block";
+import { parseFenceInfo, startsWrapped } from "../lib/code-block";
 import { markdownImageName, markdownImageOpenUrl } from "../lib/markdown-image";
 import { repairMarkdownTables } from "../lib/markdown-tables";
 import { TRANSCRIPT_WINDOW_SIZE } from "../lib/transcript-window";
@@ -625,7 +625,7 @@ function MarkdownCode({ node, children }: BlockProps) {
   if (lang.trim().toLowerCase() === "mermaid") {
     return <MermaidDiagram code={code} />;
   }
-  return <CodeBlock code={code} lang={lang} initialWrap={wrap} />;
+  return <CodeBlock code={code} lang={lang} initialWrap={wrap || startsWrapped(code)} />;
 }
 
 function MarkdownImage(props: ComponentProps<"img"> & ExtraProps) {

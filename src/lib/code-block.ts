@@ -221,3 +221,11 @@ export function parseFenceInfo(lang: string, meta: unknown): { lang: string; wra
   const isWrap = (word: string) => word.toLowerCase() === "wrap";
   return { wrap: words.some(isWrap), lang: words.find((word) => !isWrap(word)) ?? "" };
 }
+
+/** A one-line block longer than this overflows a chat bubble. */
+export const WRAP_ONE_LINE_OVER = 80;
+
+/** A single line longer than a bubble starts wrapped; several lines keep their layout. */
+export function startsWrapped(code?: string | null): boolean {
+  return Boolean(code) && countLines(code) === 1 && code!.length > WRAP_ONE_LINE_OVER;
+}
