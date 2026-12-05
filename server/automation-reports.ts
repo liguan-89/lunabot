@@ -3,7 +3,8 @@
 // the automation, and a run with nothing to tell writes nothing. A card a run waits on is copied there, and answering
 // the copy answers the run. Nothing is written into a chat while a turn runs or settles in it: a line waits for the
 // next flush, which the server runs whenever it releases what was queued behind a turn, ahead of that queue. A routine
-// that delivers to the brief posts no line: its answer goes to the brief, which reads it as a small JSON result.
+// that delivers to the brief posts no line: its answer goes to the brief, which reads it as a small JSON result. A run
+// that already posted into a room or another thread said its piece there: its closing words post no second copy here.
 import { liveCardKind } from "../shared/live-approval.ts";
 import type { AutomationLine } from "../shared/routine-run.ts";
 import { ROUTINE_HANDOFF_WAIT } from "../shared/routines.ts";
@@ -109,16 +110,28 @@ export interface AutomationReportDeps {
   busy(botId: string, threadId: string): boolean;
   /** After a line this conversation's session did not write: it reaches the next turn. The chat is marked unread here. */
   wrote(bot: BotRecord, threadId: string): void;
-  notify(kind: "done" | "question", bot: BotRecord, threadId: string, detail: string): void;
+  /** `run`: the routine run this notice reports on. */
+  notify(kind: "done" | "question", bot: BotRecord, threadId: string, detail: string, run: RoutineRun): void;
   /** A run that delivers to the brief completed: its answer is the brief's to read. */
   brief?(run: RoutineRun, turnId?: string): void;
   /** The language a line in this conversation is written in (server/server-lines.ts); absent, English. */
   threadLanguage?(threadId: string): string | undefined;
+  /** A line the app adds under a run's reply or its failure line, in the language of the chat it reports to, taken once
+   * (host/refused-lending.ts, host/no-terminal.ts): it is said even when the bot's reply is quiet. */
+  notes?: { has(runId: string): boolean; take(runId: string, language: string | undefined): string | null };
 }
+
+/** The reply with the app's own line under it, apart from the bot's words. */
+const withNote = (reply: RunReply, note: string | null): RunReply =>
+  !note ? reply : reply.quiet ? { quiet: false, text: note } : { ...reply, text: `${reply.text}\n\n${note}` };
 
 export function createAutomationReports(deps: AutomationReportDeps) {
   const { store } = deps;
   const waiting = new Map<string, Waiting>();
+  /** Runs that posted into a room or another thread while they worked ("posted"), or were told to keep a refused post's
+   * detail in their own reply ("kept", which wins: that reply posts). */
+  const marks = new Map<string, "posted" | "kept">();
+  const markable = (run: RoutineRun | null): run is RoutineRun => run?.target === "bot" && (run.status === "running" || run.status === "waiting");
   let resumed = false;
   let flushing = false;
 
@@ -152,7 +165,12 @@ export function createAutomationReports(deps: AutomationReportDeps) {
     return lines.flatMap((message) => message.attachments ?? []).filter((file) => file.kind !== "image" || !file.fromTool);
   };
 
-  const read = (run: RoutineRun, message: Message | undefined) => readRunReply(message?.text ?? "", sentWith(run, message).length > 0);
+  /** A run that posted into a room or another thread stays quiet here unless it asks the person or sends a file. */
+  const read = (run: RoutineRun, message: Message | undefined): RunReply => {
+    const files = sentWith(run, message).length > 0;
+    const reply = readRunReply(message?.text ?? "", files);
+    return !reply.quiet && reply.question === undefined && !files && marks.get(run.id) === "posted" ? { quiet: true } : reply;
+  };
 
   /** The automation's line before this run's in the chat, written or still waiting ahead of it, says a run failed. */
   const lastSaidFailed = (run: RoutineRun, threadId: string): boolean => {
@@ -233,8 +251,8 @@ export function createAutomationReports(deps: AutomationReportDeps) {
     }
     const source = line.kind === "reply" ? replyOf(run, line.messageId) : undefined;
     const language = deps.threadLanguage?.(target.threadId);
-    const said: RunReply = line.kind === "reply" ? read(run, source)
-      : { quiet: false, text: line.detail ? serverLine(language, run.partial ? "server.runs.partlyDoneWhy" : "server.runs.didNotFinishWhy", { detail: line.detail }) : serverLine(language, "server.runs.didNotFinish") };
+    const said: RunReply = line.kind === "reply" ? withNote(read(run, source), deps.notes?.take(run.id, language) ?? null)
+      : withNote({ quiet: false, text: line.detail ? serverLine(language, run.partial ? "server.runs.partlyDoneWhy" : "server.runs.didNotFinishWhy", { detail: line.detail }) : serverLine(language, "server.runs.didNotFinish") }, deps.notes?.take(run.id, language) ?? null);
     const recovered = said.quiet && lastSaidFailed(run, target.threadId);
     if (said.quiet && !recovered) {
       deps.routines()?.noteReport(run.id, { state: "quiet" });
@@ -250,7 +268,7 @@ export function createAutomationReports(deps: AutomationReportDeps) {
     deps.routines()?.noteReport(run.id, { state: "posted", threadId: target.threadId, messageId: posted.id });
     deps.wrote(target.bot, target.threadId);
     if (line.kind === "failure" || reply.question !== undefined || routineRunNeedsReview(run)) store.patchTask(target.bot.id, target.threadId, { unread: true });
-    if (line.kind === "reply" && !recovered) deps.notify(reply.question ? "question" : "done", target.bot, target.threadId, `${run.routineName}: ${reply.question ?? reply.text}`);
+    if (line.kind === "reply" && !recovered) deps.notify(reply.question ? "question" : "done", target.bot, target.threadId, `${run.routineName}: ${reply.question ?? reply.text}`, run);
     return true;
   };
 
@@ -268,7 +286,11 @@ export function createAutomationReports(deps: AutomationReportDeps) {
           waiting.set(run.id, run.status === "failed" ? { kind: "failure", run, detail: run.error ?? "" } : { kind: "reply", run });
         }
       }
-      for (const [key, line] of waiting) if (write(line)) waiting.delete(key);
+      for (const [key, line] of waiting) {
+        if (!write(line)) continue;
+        waiting.delete(key);
+        if (line.kind !== "card") marks.delete(line.run.id);
+      }
     } finally {
       flushing = false;
     }
@@ -314,22 +336,39 @@ export function createAutomationReports(deps: AutomationReportDeps) {
 
   return {
     flush,
+    /** The run that made a post into a room or another thread (taken when the post began): that post is its report. */
+    postedElsewhere(run: RoutineRun | null): void {
+      if (markable(run) && marks.get(run.id) !== "kept") marks.set(run.id, "posted");
+    },
+    /** A run's room post was refused and it was told to say it in its own reply: that reply posts. */
+    keepReply(run: RoutineRun | null): void {
+      if (markable(run)) marks.set(run.id, "kept");
+    },
     /** A run's turn ended: once the run is complete, its reply becomes one line in the chat it reports to, or nothing. */
     runSettled(run: RoutineRun, turnId?: string): void {
+      if (run.status !== "completed" && run.status !== "running" && run.status !== "waiting") marks.delete(run.id);
       if (run.target !== "bot" || run.status !== "completed" || !run.threadId) return;
-      if (run.deliver === "brief") return deps.brief?.(run, turnId);
+      if (run.deliver === "brief") {
+        marks.delete(run.id);
+        return deps.brief?.(run, turnId);
+      }
       const path = store.activePath(run.threadId);
       const said = turnId ? path.findLast((message) => saidLine(message) && message.turnId === turnId) ?? path.findLast((message) => saidLine(message) && message.sentInTurn === turnId)
         : replyOf(run);
       const reply = read(run, said);
       const bot = store.bot(run.botId);
       const target = destination(run);
-      if (target && (!reply.quiet || lastSaidFailed(run, target.threadId))) hold(run.id, { kind: "reply", run, messageId: said?.id ?? null });
-      else if (reply.quiet) deps.routines()?.noteReport(run.id, { state: "quiet" });
-      else if (bot) deps.notify("done", bot, run.threadId, reply.text);
+      if (target && (!reply.quiet || lastSaidFailed(run, target.threadId) || deps.notes?.has(run.id))) hold(run.id, { kind: "reply", run, messageId: said?.id ?? null });
+      else {
+        const noted = withNote(reply, deps.notes?.take(run.id, deps.threadLanguage?.(run.threadId)) ?? null);
+        if (noted.quiet) deps.routines()?.noteReport(run.id, { state: "quiet" });
+        else if (bot) deps.notify("done", bot, run.threadId, noted.text, run);
+        marks.delete(run.id);
+      }
     },
     /** A run failed in a way the person is told about: one line says so where its reports go. */
     runFailed(run: RoutineRun, detail: string): void {
+      marks.delete(run.id);
       if (run.target === "bot" && run.status === "failed" && run.deliver !== "brief" && run.threadId && destination(run)) hold(run.id, { kind: "failure", run, detail });
     },
     /** This run's result, questions and failure come to its bot's chat as lines of their own, or through the brief.
@@ -353,3 +392,4 @@ export function createAutomationReports(deps: AutomationReportDeps) {
   };
 }
 
+export type AutomationReports = ReturnType<typeof createAutomationReports>;
