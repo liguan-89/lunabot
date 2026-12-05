@@ -33,6 +33,7 @@ export interface McpOAuthClientConfig {
   clientId: string;
   clientSecret?: string;
   scopes?: string[];
+  redirectUri?: string;
 }
 export interface StoredRemoteMcpServer extends RemoteMcpSpec {
   enabled: boolean;
