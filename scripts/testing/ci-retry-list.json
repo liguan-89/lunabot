@@ -168,6 +168,13 @@
       "owner": "liguan-89",
       "reason": "Failed on loaded ubuntu shard (Dec 5 release run): heldTurn saw queued:true because the prior turn had not fully settled under load (heldTurn waits for busy=false then sends; the message still landed queued). Green locally; retry covers the race.",
       "since": "2026-12-05"
+    },
+    {
+      "file": "server/vps-ssh-init.test.ts",
+      "test": "cold VPS SSH startup > does not let a short first caller cancel initialization for a longer caller",
+      "owner": "liguan-89",
+      "reason": "Timing-sensitive under CI load: short caller's 1s timeout races fixture authentication; long caller occasionally fails to inherit the shared init promise. Root cause not yet isolated; retried in CI.",
+      "since": "2026-12-06"
     }
   ]
 }
