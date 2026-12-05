@@ -20,7 +20,7 @@ export interface Audio {
 
 export type VerifyResult = { ok: true } | { ok: false; message: string };
 
-async function safeJson(res: Response): Promise<any> {
+async function safeJson(res: Response): Promise<unknown> {
   try {
     return await res.json();
   } catch {
@@ -28,11 +28,14 @@ async function safeJson(res: Response): Promise<any> {
   }
 }
 
-function message(status: number, what: string, body: any): string {
+function message(status: number, what: string, body: unknown): string {
+  const b = (body ?? null) as { detail?: unknown; message?: unknown } | null;
+  const detail = b?.detail;
+  const detailMessage = (detail && typeof detail === "object" ? (detail as { message?: unknown }).message : undefined);
   const theirs =
-    (typeof body?.detail === "string" && body.detail.trim()) ||
-    (typeof body?.detail?.message === "string" && body.detail.message.trim()) ||
-    (typeof body?.message === "string" && body.message.trim()) ||
+    (typeof detail === "string" && detail.trim()) ||
+    (typeof detailMessage === "string" && detailMessage.trim()) ||
+    (typeof b?.message === "string" && b.message.trim()) ||
     "";
   if (status === 401 || status === 403) {
     return "ElevenLabs rejected that key. If it's a restricted key, give it the Voices and Text to Speech permissions — or paste an unrestricted one.";
@@ -57,7 +60,7 @@ export async function verifyKey(key: string): Promise<VerifyResult> {
   }
 }
 
-async function getJson(key: string, url: string, what: string): Promise<any> {
+async function getJson(key: string, url: string, what: string): Promise<unknown> {
   const res = await fetch(url, {
     headers: { "xi-api-key": key },
     redirect: "error",
@@ -70,24 +73,32 @@ async function getJson(key: string, url: string, what: string): Promise<any> {
 
 async function accountVoices(key: string, api: string): Promise<Voice[]> {
   const body = await getJson(key, `${api}/voices`, "listing voices");
-  return (body?.voices ?? [])
-    .map((v: any): Voice => ({
-      id: String(v.voice_id ?? ""),
-      label: String(v.name ?? "Voice"),
-      description: [v.labels?.accent, v.labels?.description].filter(Boolean).join(" · ") || undefined,
-    }))
+  const voices = ((body as { voices?: unknown[] } | null)?.voices) ?? [];
+  return voices
+    .map((v: unknown): Voice => {
+      const r = (v ?? {}) as { voice_id?: unknown; name?: unknown; labels?: { accent?: unknown; description?: unknown } };
+      return {
+        id: String(r.voice_id ?? ""),
+        label: String(r.name ?? "Voice"),
+        description: [r.labels?.accent, r.labels?.description].filter(Boolean).join(" · ") || undefined,
+      };
+    })
     .filter((v: Voice) => v.id);
 }
 
 async function sharedVoices(key: string, api: string, query: string): Promise<Voice[]> {
   const body = await getJson(key, `${api}/shared-voices?page_size=100&${query}`, "searching the Voice Library");
-  return (body?.voices ?? [])
-    .map((v: any): Voice => ({
-      id: String(v.voice_id ?? ""),
-      label: String(v.name ?? "Voice"),
-      description: [v.accent, v.description].filter(Boolean).join(" · ") || undefined,
-      ...(v.is_added_by_user ? {} : { publicOwnerId: String(v.public_owner_id ?? "") }),
-    }))
+  const shared = ((body as { voices?: unknown[] } | null)?.voices) ?? [];
+  return shared
+    .map((v: unknown): Voice => {
+      const r = (v ?? {}) as { voice_id?: unknown; name?: unknown; accent?: unknown; description?: unknown; is_added_by_user?: unknown; public_owner_id?: unknown };
+      return {
+        id: String(r.voice_id ?? ""),
+        label: String(r.name ?? "Voice"),
+        description: [r.accent, r.description].filter(Boolean).join(" · ") || undefined,
+        ...(r.is_added_by_user ? {} : { publicOwnerId: String(r.public_owner_id ?? "") }),
+      };
+    })
     .filter((v: Voice) => v.id && v.publicOwnerId !== "");
 }
 
@@ -132,7 +143,8 @@ export async function addSharedVoice(key: string, api: string, publicOwnerId: st
   });
   const body = await safeJson(res);
   if (!res.ok) throw new Error(message(res.status, "adding that voice", body));
-  return typeof body?.voice_id === "string" && body.voice_id ? body.voice_id : voiceId;
+  const vid = (body as { voice_id?: unknown } | null)?.voice_id;
+  return typeof vid === "string" && vid ? vid : voiceId;
 }
 
 // tsconfig.server.json targets ES2023: Promise.withResolvers is ES2024.
