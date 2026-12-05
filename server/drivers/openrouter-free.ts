@@ -30,6 +30,7 @@ export interface OpenRouterModelRow {
   id?: unknown;
   pricing?: unknown;
   supported_parameters?: unknown;
+  architecture?: unknown;
 }
 
 export function isOpenRouterOrigin(url: string): boolean {
@@ -70,6 +71,15 @@ export function freeToolsFirst(options: readonly Option[], freeTools: readonly s
 export function freeFallbackCatalog(seeded: ModelCatalog): ModelCatalog {
   const id = FREE_MODEL_PREFERENCE[0]!;
   return { default: id, options: [{ id, label: freeLabel(id, { id }), custom: true }, ...seeded.options] };
+}
+
+/** Models whose listing names their input kinds without images; sending one an image fails with HTTP 404. */
+export function textOnlyModels(rows: readonly OpenRouterModelRow[]): string[] {
+  return rows.flatMap((row) => {
+    const inputs = row.architecture && typeof row.architecture === "object"
+      ? (row.architecture as { input_modalities?: unknown }).input_modalities : undefined;
+    return typeof row.id === "string" && Array.isArray(inputs) && !inputs.includes("image") ? [row.id] : [];
+  });
 }
 
 const tiers = new Map<string, Promise<boolean | null>>();
