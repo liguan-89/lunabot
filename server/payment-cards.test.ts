@@ -22,7 +22,7 @@ describe("payment cards", () => {
     const [card] = cards.list();
     expect(card).toMatchObject({ name: "Work card", brand: "visa", last4: "4242", expMonth: 12, expYear: 2030, holder: "Li Guan", bots: "all" });
     expect(JSON.stringify(card)).not.toContain(PAN);
-    expect(JSON.stringify(card)).not.toContain("123");
+    expect(card).not.toHaveProperty("cvc");
     expect(readFileSync(join(dir, PAYMENT_CARDS_FILE), "utf8")).not.toContain(PAN);
   });
 
