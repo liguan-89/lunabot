@@ -10,18 +10,19 @@ const RAW_HOST = "raw.githubusercontent.com";
 const USER_AGENT = "Luna Bot-skills";
 const LISTING_MAX_BYTES = 1_048_576;
 // GitHub allows 60 API requests an hour without sign-in; downloads from the raw host are not counted against it.
-const IMPORT_LIMITS = { apiRequests: 128, downloads: 1_000, bytes: 64 * 1_048_576, ms: 120_000 };
+const IMPORT_LIMITS = { apiRequests: 320, downloads: 1_000, bytes: 64 * 1_048_576, ms: 120_000 };
+type ImportFetch = typeof fetch & { apiRequestsLeft: () => number };
 const PARALLEL_DOWNLOADS = 4;
 class ImportLimitError extends Error {}
 class GitHubApiError extends Error {}
 
 // One budget for the whole import, enforced while reading the stream.
-function boundedImportFetch(fetcher: typeof fetch): typeof fetch {
+function boundedImportFetch(fetcher: typeof fetch): ImportFetch {
   let apiRequests = 0;
   let downloads = 0;
   let bytes = 0;
   const signal = AbortSignal.timeout(IMPORT_LIMITS.ms);
-  return async (input, init) => {
+  const bounded: typeof fetch = async (input, init) => {
     const listing = String(input).startsWith(`${API}/`);
     if (listing ? ++apiRequests > IMPORT_LIMITS.apiRequests : ++downloads > IMPORT_LIMITS.downloads) {
       throw new ImportLimitError("Import request limit reached — paste a specific skill folder instead.");
@@ -52,6 +53,7 @@ function boundedImportFetch(fetcher: typeof fetch): typeof fetch {
     }
     return new Response(Buffer.concat(chunks), { status: response.status, headers: response.headers });
   };
+  return Object.assign(bounded, { apiRequestsLeft: () => IMPORT_LIMITS.apiRequests - apiRequests }) as ImportFetch;
 }
 
 export interface FetchedSkill {
@@ -169,7 +171,7 @@ async function apiGet(url: string, fetcher: typeof fetch, accept = "application/
 }
 
 /** The commit `ref` names now; HEAD is the default branch. */
-async function resolveCommit(owner: string, repo: string, ref: string, fetcher: typeof fetch): Promise<string> {
+async function resolveCommit(owner: string, repo: string, ref: string, fetcher: ImportFetch): Promise<string> {
   const url = `${API}/repos/${owner}/${repo}/commits/${encodeURIComponent(ref)}`;
   const sha = (await (await apiGet(url, fetcher, "application/vnd.github.sha")).text()).trim();
   if (!/^[0-9a-f]{40}$/.test(sha)) throw new GitHubApiError(`GitHub did not name a commit for ${url}`);
@@ -235,7 +237,7 @@ async function skillNameFrom(entries: ContentEntry[], fetcher: typeof fetch): Pr
 }
 
 /** The skills.sh registry's discovery order: the path, skills/, .claude/skills/, .agents/skills/, then direct children. */
-async function discoverSkillDirs(target: Target, snapshot: Snapshot, fetcher: typeof fetch): Promise<string[]> {
+async function discoverSkillDirs(target: Target, snapshot: Snapshot, fetcher: ImportFetch): Promise<string[]> {
   const root = await listDir(snapshot, target.path, fetcher);
   const wanted = target.skill ? toSkillSlug(target.skill) || undefined : undefined;
   const dirMatches = (dir: string) => !!wanted && toSkillSlug(dir.split("/").at(-1)!) === wanted;
@@ -253,7 +255,8 @@ async function discoverSkillDirs(target: Target, snapshot: Snapshot, fetcher: ty
   const preferred = ["skills", ".claude", ".agents"];
   const rank = (name: string) => (wanted && toSkillSlug(name) === wanted ? 0 : preferred.includes(name) ? 1 : 2);
   const ordered = [...dirs].sort((a, b) => rank(a.name) - rank(b.name));
-  const enough = () => found.length >= (wanted ? 1 : MAX_SKILLS_PER_IMPORT);
+  const reserved = () => found.reduce((sum, dir) => sum + (snapshot.trees.has(dir) ? 1 : 2), 2);
+  const enough = () => found.length >= (wanted ? 1 : MAX_SKILLS_PER_IMPORT) || (found.length > 0 && fetcher.apiRequestsLeft() < reserved());
   for (const dir of ordered.slice(0, MAX_FOLDERS_WALKED)) {
     if (enough()) break;
     const base = dir.name === ".claude" || dir.name === ".agents" ? `${dir.path}/skills` : dir.path;
@@ -340,7 +343,7 @@ async function fetchSkillFolder(target: Target, snapshot: Snapshot, dir: string,
   };
 }
 
-async function fetchSkills(target: Target, fetcher: typeof fetch): Promise<FetchedSkill[]> {
+async function fetchSkills(target: Target, fetcher: ImportFetch): Promise<FetchedSkill[]> {
   const commit = await resolveCommit(target.owner, target.repo, target.ref ?? "HEAD", fetcher);
   const snapshot: Snapshot = { owner: target.owner, repo: target.repo, commit, trees: new Map() };
   const dirs = await discoverSkillDirs(target, snapshot, fetcher);
@@ -360,9 +363,9 @@ export async function fetchSkillFromSource(
 ): Promise<{ skills: FetchedSkill[] } | { error: string }> {
   const parsed = parseSkillSource(input);
   if ("error" in parsed) return parsed;
-  fetcher = boundedImportFetch(fetcher);
+  fetcher = boundedImportFetch(fetcher) as ImportFetch;
   try {
-    return { skills: await fetchSkills(parsed, fetcher) };
+    return { skills: await fetchSkills(parsed, fetcher as ImportFetch) };
   } catch (error) {
     if (parsed.rawUrl && error instanceof GitHubApiError) {
       try {
