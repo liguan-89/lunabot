@@ -26,7 +26,7 @@ describe("remote MCP servers through the broker", () => {
   const broker = async (): Promise<BoxBroker> => {
     dir = mkdtempSync(join(tmpdir(), "omb-bmcp-"));
     credentials = await openCredentialBroker({ socketPath: join(dir, "b.sock") });
-    return { port: BOX_BROKER_PORT, mintForThread: credentials.mintForThread, touchThread: credentials.touchThread, revokeThread: credentials.revokeThread, lookup: credentials.lookup };
+    return { port: BOX_BROKER_PORT, mintForThread: credentials.mintForThread, touchThread: credentials.touchThread, revoke: credentials.revoke, revokeThread: credentials.revokeThread, lookup: credentials.lookup };
   };
 
   withBroker("moves a URL server's headers to the broker and leaves stdio servers alone", async () => {

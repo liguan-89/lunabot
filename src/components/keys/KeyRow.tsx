@@ -3,6 +3,7 @@ import { Check, CircleAlert, ExternalLink, Eye, EyeOff, Loader2, TriangleAlert }
 import { useStore } from "@/state/store";
 import { installCommandFor } from "@/state/engine-install";
 import { cn } from "@/lib/cn";
+import { imeComposing } from "@/lib/send-key";
 import { t } from "@/lib/i18n";
 import { engineDisplayName } from "@/lib/engine-name";
 import type { LocaleKey } from "@/locales";
@@ -308,6 +309,10 @@ export function KeyRow({
             if (looksLikeKey(pasted) && !looksLikeOtherKey(row, pasted)) void save(pasted);
           }}
           onKeyDown={(event) => {
+            if (event.nativeEvent && imeComposing(event.nativeEvent)) {
+              event.stopPropagation();
+              return;
+            }
             if (event.key === "Enter") {
               event.preventDefault();
               void save(draft);
