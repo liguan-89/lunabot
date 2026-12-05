@@ -10,10 +10,10 @@ git 历史里。
 | 字段 | 当前值 | 含义 |
 | --- | --- | --- |
 | `auditFloorSha` | `f02fb41cd399932ac4b070b76edc1eff50cdaa04` | 追平 backlog 的保守下界（v0.1.177 合入上游 main 的 merge 提交；扫描区间不含它） |
-| `currentTargetSha` | `8eb147a79282c8282f10f4a7f33fc50c7ecae7dc` | 本轮追平冻结的上游 main 终点（2026-11-29 核对远端一致） |
+| `currentTargetSha` | `24e7f2d59632bb0be890b84c72131a7d053020a8` | 本轮追平冻结的上游 main 终点（2026-12-04 核对远端一致） |
 | `lastAuditedUpstreamSha` | `unknown` | 上一轮 0176 审计未钉精确上游终点；首轮 0187 人工审计完成后才改写为 exact SHA |
 | `lastLandedUpstreamSha` | `n/a` | fork 是选择性吸收，没有单一“已落取到某上游提交”的全局水位；按审计文档逐组记录 |
-| `lastMachineScanAt` | `2026-11-29` | 首轮机器初筛日期 |
+| `lastMachineScanAt` | `2026-12-04` | 本轮机器初筛日期 |
 | `firstBacklogScan` | `docs/plans/2026-11-29-upstream-0187-intake.md` | 当前 backlog 的机器初筛草稿（不是摘取结论） |
 
 > `lastAuditedUpstreamSha = unknown` 是有意保留的风险标记：不要用 release 分支点反推它，
