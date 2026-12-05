@@ -13,7 +13,7 @@ export function apiRoot(baseUrl: string): string {
   return /\/v1$/i.test(trimmed) ? trimmed : `${trimmed}/v1`;
 }
 
-async function safeJson(res: Response): Promise<any> {
+async function safeJson(res: Response): Promise<unknown> {
   try {
     return await res.json();
   } catch {
@@ -21,11 +21,12 @@ async function safeJson(res: Response): Promise<any> {
   }
 }
 
-function message(status: number, what: string, body: any): string {
+function message(status: number, what: string, body: unknown): string {
+  const b = (body ?? null) as { error?: unknown; detail?: unknown; message?: unknown } | null;
   const theirs =
-    (typeof body?.error === "string" && body.error.trim()) ||
-    (typeof body?.detail === "string" && body.detail.trim()) ||
-    (typeof body?.message === "string" && body.message.trim()) ||
+    (typeof b?.error === "string" && b.error.trim()) ||
+    (typeof b?.detail === "string" && b.detail.trim()) ||
+    (typeof b?.message === "string" && b.message.trim()) ||
     "";
   return theirs ? `${what} failed: ${theirs}` : `${what} failed (${status})`;
 }
@@ -52,8 +53,12 @@ export async function listChatterboxVoices(baseUrl: string): Promise<Voice[]> {
       );
       if (res.ok) {
         const body = await safeJson(res);
-        const voices = (body?.data ?? [])
-          .map((m: any): Voice => ({ id: String(m?.id ?? ""), label: String(m?.id ?? "") }))
+        const data = ((body as { data?: unknown[] } | null)?.data) ?? [];
+        const voices = data
+          .map((m: unknown): Voice => {
+            const r = (m ?? {}) as { id?: unknown };
+            return { id: String(r.id ?? ""), label: String(r.id ?? "") };
+          })
           .filter((v: Voice) => v.id);
         if (voices.length) return voices;
       }
@@ -68,12 +73,14 @@ export async function listChatterboxVoices(baseUrl: string): Promise<Voice[]> {
     );
     if (voicesRes.ok) {
       const body = await safeJson(voicesRes);
-      const voices = (body?.voices ?? [])
-        .map((entry: any): Voice => {
+      const voicesRaw = ((body as { voices?: unknown[] } | null)?.voices) ?? [];
+      const voices = voicesRaw
+        .map((entry: unknown): Voice => {
           // Chatterbox-TTS-Server returns filename strings; its docs describe { filename, display_name } objects.
           if (typeof entry === "string") return { id: entry, label: entry };
-          const id = String(entry?.filename ?? entry?.id ?? "");
-          return { id, label: String(entry?.display_name ?? entry?.name ?? id) };
+          const r = (entry ?? {}) as { filename?: unknown; id?: unknown; display_name?: unknown; name?: unknown };
+          const id = String(r.filename ?? r.id ?? "");
+          return { id, label: String(r.display_name ?? r.name ?? id) };
         })
         .filter((v: Voice) => v.id);
       if (voices.length) return voices;
