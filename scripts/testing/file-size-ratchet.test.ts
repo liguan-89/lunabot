@@ -40,7 +40,7 @@ const LINES: Record<string, number> = {
   "server/skills.ts": 1392,
   "server/composio.ts": 1038,
   "server/vps-computer.ts": 1264,
-  "scripts/mcp-server.ts": 1413,
+  "scripts/mcp-server.ts": 1415,
   "server/drivers/pi.ts": 1186,
   "server/drivers/openai-chat.ts": 1001,
   "server/container-computer.ts": 1176,
