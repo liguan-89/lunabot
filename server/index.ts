@@ -592,6 +592,7 @@ import { createBotPatchRoutes } from "./routes/bot-patch.ts";
 import { createBotOrderRoutes } from "./routes/bot-order.ts";
 import { createBotLifecycleRoutes } from "./routes/bot-lifecycle.ts";
 import { createBotSkillsRoutes } from "./routes/bot-skills.ts";
+import { createInternalAgentsRoutes } from "./routes/internal-agents.ts";
 import { createAuthPairingRoutes } from "./routes/auth-pairing.ts";
 import { createTeamMapRoutes } from "./routes/team-map.ts";
 import { createConnectorReadRoutes } from "./routes/connectors-read.ts";
@@ -13568,26 +13569,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         if (why) return json(res, 403, { error: why });
         return json(res, 200, { result: lentScreenResult(parsed.data, await sharedComputers.request(parsed.data, principal, () => botLending() && internalCapabilityIsActive(internalCapability))) });
       }
-      if (method === "GET" && path === "/api/internal/agents") {
-        const sender = internalSender;
-        const bots = personalReach.peers(store.bots, sender, internalCapability.threadId)
-          .map((b) => {
-            const status = peerStatus(b.activity, b.busy);
-            return {
-              id: b.id,
-              name: b.name,
-              section: b.section?.trim() || "",
-              model: b.modelSelection.model,
-              busy: !!b.busy,
-              status,
-              statusText: peerStatusWords(status),
-              title: b.title || undefined,
-              description: b.description || undefined,
-            };
-          });
-        return json(res, 200, { bots });
-      }
-      if (await dispatchRoutes([createInternalThreadRoutes({
+      if (await dispatchRoutes([createInternalAgentsRoutes({ store, personalReach, peerStatus, peerStatusWords, internalSender: () => internalSender, internalCapability: () => internalCapability, connectorThread }), createInternalThreadRoutes({
         store, coordinator, from: internalSender, fromThreadId: internalCapability.threadId,
         ownsThread: (botId, threadId) => Boolean(connectorThread(botId, threadId)),
         shown: (id) => !proactive.fence.confines(id) && !botApiThread(id) && (CLOUD_TEAM ? teamHost.readableFrom(internalCapability.threadId)(id) : cloudLendingView(internalCapability) ? cloudOwnerOnlyThread(id) : true),
