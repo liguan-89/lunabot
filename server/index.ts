@@ -592,6 +592,7 @@ import { createBotPatchRoutes } from "./routes/bot-patch.ts";
 import { createBotOrderRoutes } from "./routes/bot-order.ts";
 import { createBotLifecycleRoutes } from "./routes/bot-lifecycle.ts";
 import { createBotSkillsRoutes } from "./routes/bot-skills.ts";
+import { createInternalSkillsRoutes } from "./routes/internal-skills.ts";
 import { createInternalToolResultRoutes } from "./routes/internal-tool-result.ts";
 import { createInternalAgentsRoutes } from "./routes/internal-agents.ts";
 import { createAuthPairingRoutes } from "./routes/auth-pairing.ts";
@@ -13976,19 +13977,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           task: store.taskByThread(from.id, threadId)?.title,
         });
       }
-      if (method === "GET" && path === "/api/internal/skills") {
-        if (!skillAuthoringEnabled(cfg)) return json(res, 403, { error: "skill authoring is not enabled in Settings" });
-        if (!internalCapability.skillAuthoring) return json(res, 403, { error: store.groupByThread(internalCapability.threadId) ? roomSkillsRefusal(Boolean(internalCapability.roomHandoffId)) : "skill authoring is not enabled for this turn" });
-        const from = internalSender;
-        const fromThreadId = internalCapability.threadId;
-        if (!connectorThread(from.id, fromThreadId)) {
-          return json(res, 403, { error: "source conversation does not belong to sender" });
-        }
-        return json(res, 200, {
-          skills: skillsHost.harnessListing(from.id, listBotSkills(from)),
-          staged: listStagedSkillWrites(from.id).map(stagedSkillListing),
-        });
-      }
+      if (await dispatchRoutes([createInternalSkillsRoutes({ cfg, skillAuthoringEnabled, internalCapability: () => internalCapability, internalSender: () => internalSender, connectorThread, store, roomSkillsRefusal, skillsHost, listBotSkills, listStagedSkillWrites, stagedSkillListing })], { req, res, url, path, method, auth, json, readBody })) return;
       if (method === "POST" && path === "/api/internal/skills/stage") {
         if (!skillAuthoringEnabled(cfg)) return json(res, 403, { error: "skill authoring is not enabled in Settings" });
         if (!internalCapability.skillAuthoring) return json(res, 403, { error: store.groupByThread(internalCapability.threadId) ? roomSkillsRefusal(Boolean(internalCapability.roomHandoffId)) : "skill authoring is not enabled for this turn" });
