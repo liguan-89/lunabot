@@ -177,20 +177,6 @@
       "since": "2026-12-06"
     },
     {
-      "file": "server/direct-coordination.e2e.test.ts",
-      "test": "on a headless server, hands a follow-up sent while the teammate still works to its running turn, and one result comes back",
-      "owner": "liguan-89",
-      "reason": "Flaky on loaded ubuntu shards: config/input not ready (Invalid input: expected string, received undefined). Green locally and in other rounds.",
-      "since": "2026-12-06"
-    },
-    {
-      "file": "server/direct-coordination.e2e.test.ts",
-      "test": "on the desktop app, hands a follow-up sent while the teammate still works to its running turn, and one result comes back",
-      "owner": "liguan-89",
-      "reason": "Same as above, desktop leg.",
-      "since": "2026-12-06"
-    },
-    {
       "file": "server/cloud-lending-memory.e2e.test.ts",
       "test": "no saved answer exists that could speak for a conversation a guest left behind: it still asks the owner",
       "owner": "liguan-89",
