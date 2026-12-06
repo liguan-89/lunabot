@@ -592,6 +592,7 @@ import { createBotPatchRoutes } from "./routes/bot-patch.ts";
 import { createBotOrderRoutes } from "./routes/bot-order.ts";
 import { createBotLifecycleRoutes } from "./routes/bot-lifecycle.ts";
 import { createBotSkillsRoutes } from "./routes/bot-skills.ts";
+import { createAuthLogoutRoutes } from "./routes/auth-logout.ts";
 import { createInternalSessionSearchRoutes } from "./routes/internal-session-search.ts";
 import { createInternalSessionReadRoutes } from "./routes/internal-session-read.ts";
 import { createAuthStreamTicketRoutes } from "./routes/auth-stream-ticket.ts";
@@ -12400,6 +12401,7 @@ ROUTES.push(createBotLifecycleRoutes({
   activeGroupTurnForBot, cancelGroupTurnOperations, runningTurnInstance, closeOpenApprovals, deleteBotWithLifecycle,
 }));
 ROUTES.push(createBotSkillsRoutes({ store, cfg, listBotSkills, readBotSkillFile, stagedSkillListing }));
+ROUTES.push(createAuthLogoutRoutes({ sessions, clearSessionCookie, sessionCookie: SESSION_COOKIE }));
 ROUTES.push(createAuthStreamTicketRoutes({ sessions }));
 ROUTES.push(createAuthPairingRoutes({ sessions, publicUrl, phoneRelay: () => phoneRelay }));
 ROUTES.push(createTeamMapRoutes({ store, coordinator, lastRowAt, visibleFor: (auth) => visibleTo(viewerFor(auth as never)) }));
@@ -13124,11 +13126,6 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
               ...(reactorFor(auth).by !== "user" ? { reactor: reactorFor(auth).by } : {}),
             },
       );
-    }
-    if (method === "POST" && path === "/api/auth/logout") {
-      if (auth.kind === "session") sessions.revoke(auth.session.id);
-      res.setHeader("set-cookie", clearSessionCookie(SESSION_COOKIE));
-      return json(res, 200, { ok: true });
     }
     if (method === "POST" && path === "/api/auth/pairing") {
       const body = await readBody(req);
