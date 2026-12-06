@@ -592,6 +592,7 @@ import { createBotPatchRoutes } from "./routes/bot-patch.ts";
 import { createBotOrderRoutes } from "./routes/bot-order.ts";
 import { createBotLifecycleRoutes } from "./routes/bot-lifecycle.ts";
 import { createBotSkillsRoutes } from "./routes/bot-skills.ts";
+import { createInternalRoomTargetsRoutes } from "./routes/internal-room-targets.ts";
 import { createAuthLogoutRoutes } from "./routes/auth-logout.ts";
 import { createInternalSessionSearchRoutes } from "./routes/internal-session-search.ts";
 import { createInternalSessionReadRoutes } from "./routes/internal-session-read.ts";
@@ -14159,24 +14160,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         const callRun = activeRoutineRunForThread(internalCapability.threadId) ?? undefined, result = await coordinateBots({ groupId, botIds, message, reason: reason || undefined, rework, thread, title: title || undefined, reply, consult, inMyFolder, doneWhen: doneWhen || undefined, ...(answers ? { answers } : {}) }); refusedHandoffs.settled(internalCapability.threadId, internalSender, botIds, result.status, callRun);
         return json(res, result.status, result.body);
       }
-      if (method === "GET" && path === "/api/internal/room-targets") {
-        const source = store.groupByThread(internalCapability.threadId);
-        if (source && (source.dm || !source.memberIds.includes(internalSender.id))) {
-          return json(res, 403, { error: "Coordination needs a room you are a member of, or your own conversation." });
-        }
-        const address = { groupId: source?.id, threadId: internalCapability.threadId, botId: internalSender.id };
-        const problem = roomHandoffProblem(address);
-        if (problem) return json(res, 403, { error: problem });
-        const rooms = store.groups.filter(g => !g.dm).map(g => ({
-          id: g.id, name: g.name, workingFolder: g.cwd || null,
-          members: g.memberIds.map(id => store.bot(id)).filter(b => b && b.id !== internalSender.id &&
-            !roomHandoffProblem({ groupId: g.id, threadId: g.id === source?.id ? address.threadId : g.threadId, botId: b.id }, address))
-            .map(b => ({ id: b!.id, name: b!.name, title: b!.title, busy: b!.busy })),
-        })).filter(g => g.members.length);
-        return json(res, 200, { currentRoom: source ? { id: source.id, name: source.name, workingFolder: source.cwd || null } : null,
-          bots: personalReach.peers(store.bots, internalSender, internalCapability.threadId).map(bot => ({ id: bot.id, name: bot.name, title: bot.title, section: bot.section, busy: bot.busy })),
-          rooms, note: "Each bot uses its own environment and permissions. Files are not transferred: pass absolute paths only when accessible to the recipient, otherwise pass the content." });
-      }
+      if (await dispatchRoutes([createInternalRoomTargetsRoutes({ store, internalSender: () => internalSender, internalCapability: () => internalCapability, roomHandoffProblem, personalReach })], { req, res, url, path, method, auth, json, readBody })) return;
       if (method === "POST" && path === "/api/internal/retry-thread") {
         const body = await readInternalBody();
         const from = internalSender;
