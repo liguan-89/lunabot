@@ -166,7 +166,7 @@ export function CanvasComputers({ open, createRequest, drop, sections, onClose, 
     onDropHandled();
   }, [drop, inventory, onDropHandled, requestAssignment]);
 
-  const mutate = async (key: string, action: () => Promise<unknown>, success?: (value: any) => void, failure?: () => void) => {
+  const mutate = async (key: string, action: () => Promise<unknown>, success?: (value: unknown) => void, failure?: () => void) => {
     if (pending.current) return;
     pending.current = true;
     setBusy(key);
@@ -258,9 +258,10 @@ export function CanvasComputers({ open, createRequest, drop, sections, onClose, 
               setHeldHere(computer.id);
               return post(computer.id, "join");
             }, (value) => {
+              const v = value as { joinUrl?: unknown };
               // Security: only a deliberate https link; a blocked popup must not trigger another lifecycle request, and
               // provider URLs are never iframes.
-              if (typeof value.joinUrl === "string" && value.joinUrl.startsWith("https://")) setViewer({ id: computer.id, url: value.joinUrl });
+              if (typeof v.joinUrl === "string" && v.joinUrl.startsWith("https://")) setViewer({ id: computer.id, url: v.joinUrl });
             })}>{t("canvasComputers.openDesktop")} <ExternalLink size={11} /></button>}
             {heldHereNow && <button className={`${control} text-accent`} disabled={busy !== null} onClick={() => void mutate(computer.id, () => post(computer.id, "control", { action: "release", controlLeaseId: controlLeaseId.current }), () => { setHeldHere(null); setViewer(null); })}>{t("canvasComputers.returnToBots")}</button>}
             {computer.held && !heldHereNow && <button className={control} disabled title={t("canvasComputers.inUseTitle")}>{t("canvasComputers.inUse")}</button>}
