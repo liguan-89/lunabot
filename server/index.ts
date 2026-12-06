@@ -592,6 +592,7 @@ import { createBotPatchRoutes } from "./routes/bot-patch.ts";
 import { createBotOrderRoutes } from "./routes/bot-order.ts";
 import { createBotLifecycleRoutes } from "./routes/bot-lifecycle.ts";
 import { createBotSkillsRoutes } from "./routes/bot-skills.ts";
+import { createInternalSessionReadRoutes } from "./routes/internal-session-read.ts";
 import { createAuthStreamTicketRoutes } from "./routes/auth-stream-ticket.ts";
 import { createInternalRoomsRoutes } from "./routes/internal-rooms.ts";
 import { createInternalSkillsRoutes } from "./routes/internal-skills.ts";
@@ -13925,33 +13926,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         }
         return json(res, 200, { hits, memoryHits, teamHits: scope === "conversations" ? [] : teamMemory.search(from.section, q, limit, range) });
       }
-      // Reading one message: an id from another bot's thread reads as missing, not forbidden, so the id space leaks nothing.
-      if (method === "GET" && path === "/api/internal/session-read") {
-        const fromBotId = String(url.searchParams.get("fromBotId") ?? "");
-        const from = store.bot(fromBotId);
-        if (!from) return json(res, 403, { error: "unknown sender" });
-        const fromThreadId = internalCapability.threadId;
-        if (!connectorThread(from.id, fromThreadId)) {
-          return json(res, 403, { error: "source conversation does not belong to sender" });
-        }
-        const threadId = String(url.searchParams.get("threadId") ?? "").trim();
-        const messageId = String(url.searchParams.get("messageId") ?? "").trim();
-        if (!threadId || !messageId) return json(res, 400, { error: "threadId and messageId are required" });
-        const recall = recallThreads(from, internalCapability);
-        const own = recall.ownThreads.includes(threadId);
-        const message = own ? readMessageText(threadId, messageId) : null;
-        if (!message) return json(res, 404, { error: "no such message in your conversations" });
-        const readInRoom = Boolean(store.groupByThread(fromThreadId));
-        const readCrossed = readInRoom && threadId !== fromThreadId && !recall.roomByThread.has(threadId);
-        if (readCrossed) discloseRecall(from, fromThreadId, [threadId]);
-        return json(res, 200, {
-          ...message,
-          crossed: readCrossed,
-          text: message.text.length > SESSION_READ_MAX_CHARS ? `${message.text.slice(0, SESSION_READ_MAX_CHARS)}…` : message.text,
-          task: store.taskByThread(from.id, threadId)?.title,
-        });
-      }
-      if (await dispatchRoutes([createInternalSkillsRoutes({ cfg, skillAuthoringEnabled, internalCapability: () => internalCapability, internalSender: () => internalSender, connectorThread, store, roomSkillsRefusal, skillsHost, listBotSkills, listStagedSkillWrites, stagedSkillListing })], { req, res, url, path, method, auth, json, readBody })) return;
+      if (await dispatchRoutes([createInternalSessionReadRoutes({ store, internalCapability: () => internalCapability, connectorThread, recallThreads, readMessageText, discloseRecall, SESSION_READ_MAX_CHARS }), createInternalSkillsRoutes({ cfg, skillAuthoringEnabled, internalCapability: () => internalCapability, internalSender: () => internalSender, connectorThread, store, roomSkillsRefusal, skillsHost, listBotSkills, listStagedSkillWrites, stagedSkillListing })], { req, res, url, path, method, auth, json, readBody })) return;
       if (method === "POST" && path === "/api/internal/skills/stage") {
         if (!skillAuthoringEnabled(cfg)) return json(res, 403, { error: "skill authoring is not enabled in Settings" });
         if (!internalCapability.skillAuthoring) return json(res, 403, { error: store.groupByThread(internalCapability.threadId) ? roomSkillsRefusal(Boolean(internalCapability.roomHandoffId)) : "skill authoring is not enabled for this turn" });
