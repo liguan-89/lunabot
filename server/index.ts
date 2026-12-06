@@ -592,6 +592,7 @@ import { createBotPatchRoutes } from "./routes/bot-patch.ts";
 import { createBotOrderRoutes } from "./routes/bot-order.ts";
 import { createBotLifecycleRoutes } from "./routes/bot-lifecycle.ts";
 import { createBotSkillsRoutes } from "./routes/bot-skills.ts";
+import { createInternalRoomsRoutes } from "./routes/internal-rooms.ts";
 import { createInternalSkillsRoutes } from "./routes/internal-skills.ts";
 import { createInternalToolResultRoutes } from "./routes/internal-tool-result.ts";
 import { createInternalAgentsRoutes } from "./routes/internal-agents.ts";
@@ -13674,32 +13675,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         const result = await macAppCall(body);
         return json(res, result.ok ? 200 : 409, result);
       }
-      if (method === "GET" && path === "/api/internal/rooms") {
-        const from = internalSender;
-        const fromThreadId = internalCapability.threadId;
-        if (!connectorThread(from.id, fromThreadId)) {
-          return json(res, 403, { error: "source conversation does not belong to sender" });
-        }
-        const rooms: Array<{ id: string; name: string; members: string[] }> = [];
-        const unpostable: Array<{ name: string; reason: string }> = [];
-        for (const group of store.groups) {
-          if (group.dm || !group.memberIds.includes(from.id)) continue;
-          const eligibility = roomPostEligibility(from, group, fromThreadId);
-          if (!eligibility.ok) {
-            unpostable.push({ name: group.name, reason: eligibility.error });
-            continue;
-          }
-          rooms.push({
-            id: group.id,
-            name: group.name,
-            members: group.memberIds
-              .map((id) => store.bot(id))
-              .filter((member): member is BotRecord => Boolean(member))
-              .map((member) => member.name),
-          });
-        }
-        return json(res, 200, { rooms: rooms.slice(0, 50), unpostable: unpostable.slice(0, 50) });
-      }
+      if (await dispatchRoutes([createInternalRoomsRoutes({ store, internalSender: () => internalSender as never, internalCapability: () => internalCapability, connectorThread, roomPostEligibility })], { req, res, url, path, method, auth, json, readBody })) return;
       const triggerContext = { from: internalSender, threadId: internalCapability.threadId, ownsThread: (botId: string, threadId: string) => Boolean(connectorThread(botId, threadId)), guestDriven: cloudGuestDriven(internalCapability.threadId), outsideDriven: () => outsideDrivenThread(internalCapability.threadId), canCommit: () => internalCapabilityIsActive(internalCapability), routineShown: (routine: Routine) => teamRoutines.inTurn(routine, internalCapability.threadId) };
       if (await dispatchRoutes([appTriggers.internalRoutes(triggerContext)], { req, res, url, path, method, auth, json, readBody })) return;
       if (method === "POST" && path === "/api/internal/trigger-requests") {
