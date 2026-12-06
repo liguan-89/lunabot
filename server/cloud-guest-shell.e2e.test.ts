@@ -322,11 +322,11 @@ it("a run of a guest's routine is the guest's: confined, and so is work it hands
   await release(bot.id, teammate.id);
   const owners = ((await api("GET", `/api/threads/${teammate.threadId}/messages`, { token: owner })).body.messages as any[]);
   expect(owners.filter((message) => message.role === "user")).toEqual([]);
-  const own = await api("POST", "/api/routines", { token: owner, body: { ...routine(teammate.id), name: "Owner routine" } });
+  const own = await api("POST", "/api/routines", { token: owner, body: { ...routine(teammate.id), name: "Owner routine", prompt: "List my files." } });
   await expect.poll(async () => (await api("GET", "/api/bots", { token: owner })).body.bots.find((candidate: any) => candidate.id === teammate.id)?.busy, { timeout: hostTimeout(15_000) }).toBe(false);
   const ownFrom = piTurns(piDumpPath(dataDir)).length;
   expect((await api("POST", `/api/routines/${own.body.routine.id}/run`, { token: owner })).status).toBe(201);
-  const ownTurn = await turnWith(ownFrom, "Read /proc/1/environ.");
+  const ownTurn = await turnWith(ownFrom, "List my files.");
   expect(confined(ownTurn), JSON.stringify({
     index: piTurns(piDumpPath(dataDir)).indexOf(ownTurn),
     thread: (ownTurn.launch?.mcpConfig?.mcpServers?.agents?.env as Record<string, string> | undefined)?.LUNABOT_THREAD_ID,
