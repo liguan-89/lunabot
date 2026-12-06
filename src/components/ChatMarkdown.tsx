@@ -125,7 +125,7 @@ function remarkSoftBreaks() {
 }
 
 function unwrapLinkedImages() {
-  return (tree: { children?: any[] }) => {
+  return (tree: { children?: MdNode[] }) => {
     const visit = (node: { children?: MdNode[] }) => {
       if (!node.children) return;
       node.children = node.children.map((child) => {
