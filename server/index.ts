@@ -592,6 +592,7 @@ import { createBotPatchRoutes } from "./routes/bot-patch.ts";
 import { createBotOrderRoutes } from "./routes/bot-order.ts";
 import { createBotLifecycleRoutes } from "./routes/bot-lifecycle.ts";
 import { createBotSkillsRoutes } from "./routes/bot-skills.ts";
+import { createAuthPairingRoutes } from "./routes/auth-pairing.ts";
 import { createTeamMapRoutes } from "./routes/team-map.ts";
 import { createConnectorReadRoutes } from "./routes/connectors-read.ts";
 import { createBotDefaultsRoutes } from "./routes/bot-defaults.ts";
@@ -12392,6 +12393,7 @@ ROUTES.push(createBotLifecycleRoutes({
   activeGroupTurnForBot, cancelGroupTurnOperations, runningTurnInstance, closeOpenApprovals, deleteBotWithLifecycle,
 }));
 ROUTES.push(createBotSkillsRoutes({ store, cfg, listBotSkills, readBotSkillFile, stagedSkillListing }));
+ROUTES.push(createAuthPairingRoutes({ sessions, publicUrl, phoneRelay: () => phoneRelay }));
 ROUTES.push(createTeamMapRoutes({ store, coordinator, lastRowAt, visibleFor: (auth) => visibleTo(viewerFor(auth as never)) }));
 ROUTES.push(createConnectorReadRoutes({ cfg, emailHost, phones, desktopManagedOrCloudHome: DESKTOP_MANAGED || CLOUD_HOME !== null }));
 ROUTES.push(createBotDefaultsRoutes({ cfg, store, defaultSelection, pickBotName, fetchSkillFromSource, parseSkillMd, scanSkillText, botSkillTemplateSchema, newBotDefaultsSchema, structuredClone }));
@@ -13157,7 +13159,6 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           : "this server has no public address to put in a link: set LUNABOT_PUBLIC_URL, or open /pair on the address you use and type the code",
       });
     }
-    if (method === "GET" && path === "/api/auth/pairing") return json(res, 200, { pairings: sessions.openPairings(), publicUrl: publicUrl(), ...(phoneRelay ? { relay: phoneRelay.status() } : {}) });
     // Admin-only by request-auth's default deny; only future pairing links change.
     if (path === "/api/settings/custom-domain") {
       res.setHeader("cache-control", "no-store");
