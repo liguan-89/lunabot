@@ -104,12 +104,13 @@ const normalizationParseOptions: MarkdownParseOptions = {
 };
 
 /** A single line break in a reply is a line break, as chat apps show it, not a space. */
+type MdNode = { type: string; value?: string; children?: MdNode[]; position?: { start: { offset?: number }; end: { offset?: number } }; props?: { className?: string; children?: unknown }; data?: { meta?: unknown; hProperties?: Record<string, unknown> }; url?: string };
 function remarkSoftBreaks() {
-  return (tree: { children?: any[] }) => {
-    const visit = (node: { children?: any[] }) => {
+  return (tree: { children?: MdNode[] }) => {
+    const visit = (node: { children?: MdNode[] }) => {
       if (!node.children) return;
       node.children = node.children.flatMap((child) => {
-        if (child?.type !== "text" || !child.value.includes("\n")) {
+        if (child?.type !== "text" || !(child.value ?? "").includes("\n")) {
           visit(child);
           return [child];
         }
@@ -125,7 +126,7 @@ function remarkSoftBreaks() {
 
 function unwrapLinkedImages() {
   return (tree: { children?: any[] }) => {
-    const visit = (node: { children?: any[] }) => {
+    const visit = (node: { children?: MdNode[] }) => {
       if (!node.children) return;
       node.children = node.children.map((child) => {
         if (child?.type === "link" && child.children?.length === 1 && child.children[0]?.type === "image") {
@@ -493,7 +494,7 @@ export function normalizeMathDelimiters(text: string, imageOffsets?: Map<number,
   };
   const spans: Array<{ start: number; end: number }> = [];
   const imageStarts: number[] = [];
-  const visit = (node: { type: string; children?: any[]; position?: { start: { offset?: number }; end: { offset?: number } } }, protectedParent = false) => {
+  const visit = (node: { type: string; children?: MdNode[]; position?: { start: { offset?: number }; end: { offset?: number } } }, protectedParent = false) => {
     const start = node.position?.start.offset;
     const end = node.position?.end.offset;
     const image = node.type === "image" || node.type === "imageReference";
@@ -616,11 +617,15 @@ const fileName = (path: string) => path.split(/[\\/]/).at(-1) ?? path;
 const MessageScopeContext = createContext<MessageScope>({ threads: [] });
 
 function MarkdownCode({ node, children }: BlockProps) {
-  const child: any = Array.isArray(children) ? children[0] : children;
+  const child = (Array.isArray(children) ? children[0] : children) as MdNode | undefined;
   const className: string = child?.props?.className ?? "";
   const { lang, wrap } = parseFenceInfo(/language-([^\s]+)/.exec(className)?.[1] ?? "", (node as { children?: { data?: { meta?: unknown } }[] })?.children?.[0]?.data?.meta);
-  const flat = (n: any): string =>
-    typeof n === "string" ? n : Array.isArray(n) ? n.map(flat).join("") : (n?.props?.children ? flat(n.props.children) : "");
+  const flat = (n: unknown): string => {
+    if (typeof n === "string") return n;
+    if (Array.isArray(n)) return n.map(flat).join("");
+    const props = (n as { props?: { children?: unknown } } | null)?.props;
+    return props?.children ? flat(props.children) : "";
+  };
   const code = flat(child?.props?.children).replace(/\n$/, "");
   if (lang.trim().toLowerCase() === "mermaid") {
     return <MermaidDiagram code={code} />;
