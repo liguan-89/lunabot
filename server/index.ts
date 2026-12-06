@@ -592,6 +592,7 @@ import { createBotPatchRoutes } from "./routes/bot-patch.ts";
 import { createBotOrderRoutes } from "./routes/bot-order.ts";
 import { createBotLifecycleRoutes } from "./routes/bot-lifecycle.ts";
 import { createBotSkillsRoutes } from "./routes/bot-skills.ts";
+import { createInternalToolResultRoutes } from "./routes/internal-tool-result.ts";
 import { createInternalAgentsRoutes } from "./routes/internal-agents.ts";
 import { createAuthPairingRoutes } from "./routes/auth-pairing.ts";
 import { createTeamMapRoutes } from "./routes/team-map.ts";
@@ -13388,6 +13389,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         const body = await readInternalBody();
         return json(res, 200, ingestEngineHook(internalCapability, body));
       }
+      if (await dispatchRoutes([createInternalToolResultRoutes({ toolResults, internalCapability: () => internalCapability })], { req, res, url, path, method, auth, json, readBody })) return;
       if (method === "POST" && path === "/api/internal/tool-result") {
         const body = await readInternalBody();
         if (!body || typeof body.text !== "string" || !body.text || body.text.length > TOOL_RESULT_MAX_CHARS ||
@@ -13395,15 +13397,6 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           return json(res, 400, { error: "Expected bounded text and an optional truncated boolean." });
         }
         return json(res, 201, toolResults.save(internalCapability, body.text, body.truncated));
-      }
-      if (method === "GET" && path === "/api/internal/tool-result") {
-        const id = url.searchParams.get("id") ?? "";
-        const offset = Number(url.searchParams.get("offset") ?? "0");
-        if (!/^r-[0-9a-f-]{36}$/.test(id) || !Number.isSafeInteger(offset) || offset < 0) {
-          return json(res, 400, { error: "Expected a saved result id and a non-negative integer offset." });
-        }
-        const result = toolResults.read(internalCapability, id, offset);
-        return result ? json(res, 200, result) : json(res, 404, { error: "Saved result unavailable in this bot's conversation, expired, or offset out of range. Do not repeat an action to retrieve its output." });
       }
       if (method === "POST" && path === "/api/internal/options-card") {
         if (!connectorThread(internalSender.id, internalCapability.threadId)) {
