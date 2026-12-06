@@ -592,6 +592,7 @@ import { createBotPatchRoutes } from "./routes/bot-patch.ts";
 import { createBotOrderRoutes } from "./routes/bot-order.ts";
 import { createBotLifecycleRoutes } from "./routes/bot-lifecycle.ts";
 import { createBotSkillsRoutes } from "./routes/bot-skills.ts";
+import { createAuthStreamTicketRoutes } from "./routes/auth-stream-ticket.ts";
 import { createInternalRoomsRoutes } from "./routes/internal-rooms.ts";
 import { createInternalSkillsRoutes } from "./routes/internal-skills.ts";
 import { createInternalToolResultRoutes } from "./routes/internal-tool-result.ts";
@@ -12397,6 +12398,7 @@ ROUTES.push(createBotLifecycleRoutes({
   activeGroupTurnForBot, cancelGroupTurnOperations, runningTurnInstance, closeOpenApprovals, deleteBotWithLifecycle,
 }));
 ROUTES.push(createBotSkillsRoutes({ store, cfg, listBotSkills, readBotSkillFile, stagedSkillListing }));
+ROUTES.push(createAuthStreamTicketRoutes({ sessions }));
 ROUTES.push(createAuthPairingRoutes({ sessions, publicUrl, phoneRelay: () => phoneRelay }));
 ROUTES.push(createTeamMapRoutes({ store, coordinator, lastRowAt, visibleFor: (auth) => visibleTo(viewerFor(auth as never)) }));
 ROUTES.push(createConnectorReadRoutes({ cfg, emailHost, phones, desktopManagedOrCloudHome: DESKTOP_MANAGED || CLOUD_HOME !== null }));
@@ -13120,10 +13122,6 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
               ...(reactorFor(auth).by !== "user" ? { reactor: reactorFor(auth).by } : {}),
             },
       );
-    }
-    if (method === "POST" && path === "/api/auth/stream-ticket") {
-      if (auth.kind === "loopback") return json(res, 200, { ticket: null, reason: "loopback needs no ticket" });
-      return json(res, 200, sessions.issueStreamTicket(auth.session.id));
     }
     if (method === "POST" && path === "/api/auth/logout") {
       if (auth.kind === "session") sessions.revoke(auth.session.id);
