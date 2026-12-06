@@ -160,7 +160,7 @@ export function createGateInterceptor(options: {
   return (line: string) => {
     const arrivedAt = Date.now();
     queue = queue.then(async () => {
-      let frame: any = null;
+      let frame: { method?: string; id?: unknown; params?: { _meta?: unknown; name?: string; arguments?: unknown }; result?: unknown; error?: { message?: string } } | null = null;
       try {
         frame = JSON.parse(line);
       } catch {
@@ -201,7 +201,7 @@ export function createMcpBridgeInterceptor(
     ? createGateInterceptor({ check: options.gate.check, forward: options.forward, refuse: options.answer })
     : (line: string) => options.forward(line);
   return (line: string) => {
-    let frame: any = null;
+    let frame: { method?: string; id?: unknown; params?: { _meta?: unknown; name?: string; arguments?: unknown }; result?: unknown; error?: { message?: string } } | null = null;
     try {
       frame = JSON.parse(line);
     } catch {
@@ -258,15 +258,17 @@ export function completeFor(meta: unknown, result: unknown): unknown {
 
 /** A tools/call request the agent waits on, as a relay sees it; anything else is not the relay's to answer. */
 function relayableCall(line: string): { id: unknown; call: ToolCall; meta: unknown } | null {
-  let frame: any = null;
+  let frame: { method?: string; id?: unknown; params?: { _meta?: unknown; name?: string; arguments?: unknown }; result?: unknown; error?: { message?: string } } | null = null;
   try {
     frame = JSON.parse(line);
   } catch {
     return null;
   }
-  const params = frame?.method === "tools/call" && frame.id !== undefined && frame.id !== null ? frame.params : null;
+  if (!frame || typeof frame !== "object") return null;
+  const f = frame as { method?: string; id?: unknown; params?: { _meta?: unknown; name?: string; arguments?: unknown } };
+  const params = f.method === "tools/call" && f.id !== undefined && f.id !== null ? f.params : null;
   if (!isObject(params) || typeof params.name !== "string") return null;
-  return { id: frame.id, call: { name: params.name, arguments: isObject(params.arguments) ? params.arguments : {} }, meta: params._meta };
+  return { id: f.id, call: { name: params.name, arguments: isObject(params.arguments) ? params.arguments : {} }, meta: params._meta };
 }
 
 /** The bridge's own calls on the child, under ids the agent never sees. */
@@ -297,15 +299,17 @@ export function createChildCalls(write: (line: string) => void, closedText = "Co
       const versioned = driverVersion === undefined && line.includes("serverInfo");
       const ours = waiting.size > 0 && line.includes(OWN_ID);
       if (!versioned && !ours) return false;
-      let frame: any = null;
+      let frame: { method?: string; id?: unknown; params?: { _meta?: unknown; name?: string; arguments?: unknown }; result?: unknown; error?: { message?: string } } | null = null;
       try {
         frame = JSON.parse(line);
       } catch {
         return false;
       }
-      const version = frame?.result?.serverInfo?.version ?? frame?.result?._meta?.[SERVER_INFO_META]?.version;
+      const result = (frame?.result && typeof frame.result === "object" ? frame.result : null) as { serverInfo?: { version?: unknown }; _meta?: Record<string, { version?: unknown }> } | null;
+      const version = result?.serverInfo?.version ?? result?._meta?.[SERVER_INFO_META]?.version;
       if (versioned && typeof version === "string") driverVersion = version;
-      const resolve = ours && typeof frame?.id === "string" ? waiting.get(frame.id) : undefined;
+      if (frame === null || typeof frame.id !== "string") return false;
+      const resolve = ours ? waiting.get(frame.id) : undefined;
       if (!resolve) return false;
       waiting.delete(frame.id);
       resolve(isObject(frame.result) ? frame.result : failed(String(frame.error?.message ?? "Computer control returned no result")));
@@ -370,7 +374,7 @@ export function runMcpBridge(options: BridgeOptions): void {
       : { jsonrpc: "2.0", id, error: { code: -32000, message: text } }));
   };
   const noteRequest = (line: string) => {
-    let frame: any = null;
+    let frame: { method?: string; id?: unknown; params?: { _meta?: unknown; name?: string; arguments?: unknown }; result?: unknown; error?: { message?: string } } | null = null;
     try {
       frame = JSON.parse(line);
     } catch {
